@@ -1,0 +1,462 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::PathBuf;
+
+fn shared_state_path() -> PathBuf {
+  #[cfg(target_os = "windows")]
+  let root = std::env::var("APPDATA")
+    .map(PathBuf::from)
+    .unwrap_or_else(|_| std::env::temp_dir());
+  #[cfg(not(target_os = "windows"))]
+  let root = std::env::var("HOME")
+    .map(|h| PathBuf::from(h).join(".config"))
+    .unwrap_or_else(|_| std::env::temp_dir());
+  root.join("ThreatNexa").join("shared_state.json")
+}
+
+#[tauri::command]
+fn save_shared_state(json: String) -> Result<(), String> {
+  let path = shared_state_path();
+  if let Some(parent) = path.parent() {
+    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+  }
+  fs::write(path, json).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn load_shared_state() -> Result<String, String> {
+  let path = shared_state_path();
+  if !path.exists() {
+    return Ok(String::new());
+  }
+  fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_running_apps() -> Result<Vec<String>, String> {
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let out = std::process::Command::new("tasklist")
+      .args(["/FO", "CSV", "/NH"])
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&out.stdout);
+    let mut set = BTreeSet::new();
+    let skip = [
+      "system idle process", "system", "registry", "smss.exe", "csrss.exe",
+      "wininit.exe", "services.exe", "lsass.exe", "svchost.exe", "fontdrvhost.exe",
+      "dwm.exe", "winlogon.exe", "explorer.exe", "taskhostw.exe", "sihost.exe",
+      "ctfmon.exe", "conhost.exe", "tasklist.exe", "runtimebroker.exe",
+      "searchhost.exe", "startmenuexperiencehost.exe", "shellexperiencehost.exe",
+      "msedgewebview2.exe", "threatnexa_admin.exe", "threatnexa_level1.exe",
+      "threatnexa_level2.exe", "threatnexa_level3.exe"
+    ];
+    for line in text.lines() {
+      let trimmed = line.trim();
+      if !trimmed.starts_with('"') { continue; }
+      if let Some(end) = trimmed[1..].find('"') {
+        let exe = trimmed[1..1 + end].trim();
+        let lower = exe.to_lowercase();
+        if lower.ends_with(".exe") && !skip.contains(&lower.as_str()) {
+          set.insert(exe.to_string());
+        }
+      }
+    }
+    return Ok(set.into_iter().collect());
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Ok(vec![])
+  }
+}
+
+#[tauri::command]
+fn stop_running_app(process_name: String) -> Result<String, String> {
+  let clean = process_name.trim().to_string();
+  let lower = clean.to_lowercase();
+  if !lower.ends_with(".exe")
+    || clean.contains('&')
+    || clean.contains(';')
+    || clean.contains('>')
+    || clean.contains('<')
+    || clean.contains('|')
+    || lower.starts_with("threatnexa")
+    || ["explorer.exe", "svchost.exe", "csrss.exe", "lsass.exe", "wininit.exe", "services.exe", "dwm.exe", "msedgewebview2.exe"].contains(&lower.as_str())
+  {
+    return Err("Protected or invalid process name".into());
+  }
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let out = std::process::Command::new("taskkill")
+      .args(["/F", "/IM", &clean])
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      return Ok(format!("Stopped {}", clean));
+    } else {
+      let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+      return Ok(if err.is_empty() { format!("{} not running", clean) } else { err });
+    }
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Ok("Unsupported OS".into())
+  }
+}
+
+
+#[tauri::command]
+fn send_real_email(
+  to_email: String,
+  subject: String,
+  body: String,
+  smtp_host: String,
+  smtp_port: u16,
+  smtp_user: String,
+  smtp_pass: String,
+) -> Result<String, String> {
+  if smtp_user.trim().is_empty() || smtp_pass.trim().is_empty() {
+    return Err("SMTP credentials not configured".into());
+  }
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let ps_script = r#"
+      $ErrorActionPreference = 'Stop'
+      $msg = New-Object System.Net.Mail.MailMessage($env:TN_SMTP_USER, $env:TN_MAIL_TO, $env:TN_MAIL_SUBJ, $env:TN_MAIL_BODY)
+      $smtp = New-Object System.Net.Mail.SmtpClient($env:TN_SMTP_HOST, [int]$env:TN_SMTP_PORT)
+      $smtp.EnableSsl = $true
+      $smtp.Credentials = New-Object System.Net.NetworkCredential($env:TN_SMTP_USER, $env:TN_SMTP_PASS)
+      $smtp.Send($msg)
+      Write-Output "SENT"
+    "#;
+    let out = std::process::Command::new("powershell.exe")
+      .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps_script])
+      .env("TN_SMTP_HOST", smtp_host.trim())
+      .env("TN_SMTP_PORT", smtp_port.to_string())
+      .env("TN_SMTP_USER", smtp_user.trim())
+      .env("TN_SMTP_PASS", smtp_pass.trim())
+      .env("TN_MAIL_TO", to_email.trim())
+      .env("TN_MAIL_SUBJ", &subject)
+      .env("TN_MAIL_BODY", &body)
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      return Ok("Email sent".into());
+    }
+    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    return Err(if err.is_empty() { "SMTP send failed".into() } else { err });
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Err("Native SMTP send is supported on Windows desktop".into())
+  }
+}
+
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+  let lower = url.to_lowercase();
+  if !(lower.starts_with("mailto:") || lower.starts_with("https://") || lower.starts_with("http://")) {
+    return Err("Unsupported URL scheme".into());
+  }
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    std::process::Command::new("powershell.exe")
+      .args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        "Start-Process -FilePath $env:TN_OPEN_URL",
+      ])
+      .env("TN_OPEN_URL", &url)
+      .creation_flags(CREATE_NO_WINDOW)
+      .spawn()
+      .map_err(|e| e.to_string())?;
+  }
+  #[cfg(target_os = "macos")]
+  {
+    std::process::Command::new("open")
+      .arg(&url)
+      .spawn()
+      .map_err(|e| e.to_string())?;
+  }
+  #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
+  {
+    std::process::Command::new("xdg-open")
+      .arg(&url)
+      .spawn()
+      .map_err(|e| e.to_string())?;
+  }
+  Ok(())
+}
+
+
+#[tauri::command]
+fn get_app_version(app: tauri::AppHandle) -> String {
+  app.package_info().version.to_string()
+}
+
+#[tauri::command]
+fn check_for_app_update(app: tauri::AppHandle) -> Result<String, String> {
+  let current = app.package_info().version.to_string();
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let ps = r#"
+$ErrorActionPreference = 'Stop'
+$headers = @{ 'User-Agent' = 'ThreatNexa-Updater' }
+$runStatus = ''
+try {
+  $runs = Invoke-RestMethod -Uri 'https://api.github.com/repos/bhargavreddy45/threatnexa-apps/actions/runs?per_page=1' -Headers $headers -TimeoutSec 6
+  if ($runs.workflow_runs -and $runs.workflow_runs.Count -gt 0) {
+    $runStatus = $runs.workflow_runs[0].status
+  }
+} catch {}
+try {
+  $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/bhargavreddy45/threatnexa-apps/releases/latest' -Headers $headers -TimeoutSec 8
+  $assets = @($rel.assets | ForEach-Object { @{ name = $_.name; url = $_.browser_download_url } })
+  @{ current = $env:TN_CUR_VER; tag = $rel.tag_name; htmlUrl = $rel.html_url; runStatus = $runStatus; assets = $assets } | ConvertTo-Json -Depth 4 -Compress
+} catch {
+  @{ current = $env:TN_CUR_VER; tag = ('v' + $env:TN_CUR_VER); htmlUrl = 'https://github.com/bhargavreddy45/threatnexa-apps/releases'; runStatus = $runStatus; assets = @() } | ConvertTo-Json -Depth 3 -Compress
+}
+"#;
+    let out = std::process::Command::new("powershell.exe")
+      .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps])
+      .env("TN_CUR_VER", &current)
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    }
+    return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Ok(format!("{{"current":"{}","tag":"v{}","assets":[]}}", current, current))
+  }
+}
+
+#[tauri::command]
+fn download_and_run_update(download_url: String, file_name: String) -> Result<String, String> {
+  let lower = download_url.to_lowercase();
+  if !lower.starts_with("https://github.com/bhargavreddy45/threatnexa-apps/") && !lower.starts_with("https://objects.githubusercontent.com/") {
+    return Err("Untrusted update URL".into());
+  }
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let safe_name: String = file_name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').collect();
+    let dest = std::env::temp_dir().join(if safe_name.is_empty() { "ThreatNexa-update-setup.exe".to_string() } else { safe_name });
+    let self_exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    let ps = r#"
+$ErrorActionPreference = 'Stop'
+Invoke-WebRequest -Uri $env:TN_UPD_URL -OutFile $env:TN_UPD_DEST -UseBasicParsing -TimeoutSec 120
+$cmd = "Start-Sleep -Seconds 1; Start-Process -FilePath '$($env:TN_UPD_DEST)' -ArgumentList '/S' -Wait; if (Test-Path '$($env:TN_SELF_EXE)') { Start-Process -FilePath '$($env:TN_SELF_EXE)' }"
+Start-Process powershell.exe -ArgumentList '-NoProfile','-WindowStyle','Hidden','-Command',$cmd
+"#;
+    let out = std::process::Command::new("powershell.exe")
+      .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps])
+      .env("TN_UPD_URL", &download_url)
+      .env("TN_UPD_DEST", dest.to_string_lossy().as_ref())
+      .env("TN_SELF_EXE", &self_exe)
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        std::process::exit(0);
+      });
+      return Ok(dest.to_string_lossy().to_string());
+    }
+    return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Err("Direct installer launch is supported on Windows".into())
+  }
+}
+
+
+#[tauri::command]
+fn scan_laptop_security() -> Result<String, String> {
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let ps = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$pc = $env:COMPUTERNAME
+$user = $env:USERNAME
+$os = (Get-CimInstance Win32_OperatingSystem).Caption
+if (-not $os) { $os = 'Windows' }
+
+$fwProfiles = Get-NetFirewallProfile
+$fwOn = $false
+if ($fwProfiles) {
+  $fwOn = (@($fwProfiles | Where-Object { $_.Enabled -eq $true }).Count -ge 2)
+}
+
+$mp = Get-MpComputerStatus
+$edrOn = $false
+$patchesOk = $true
+if ($mp) {
+  $edrOn = [bool]($mp.AntivirusEnabled -and $mp.RealTimeProtectionEnabled)
+  if ($mp.AntivirusSignatureAge -gt 7) { $patchesOk = $false }
+}
+
+$bl = Get-BitLockerVolume -MountPoint $env:SystemDrive
+$blOn = $false
+if ($bl -and ($bl.ProtectionStatus -eq 'On' -or $bl.ProtectionStatus -eq 1)) { $blOn = $true }
+
+$usbReg = (Get-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR').Start
+$usbPol = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\RemovableStorageDevices').Deny_All
+$usbLocked = ($usbReg -eq 4 -or $usbPol -eq 1)
+
+$risky = @(21, 22, 23, 445, 3389, 5900)
+$openPorts = @(Get-NetTCPConnection -State Listen | Where-Object { $risky -contains $_.LocalPort } | Select-Object -ExpandProperty LocalPort -Unique)
+
+@{
+  hostname = $pc
+  username = $user
+  os = $os
+  firewall = $fwOn
+  edr = $edrOn
+  bitlocker = $blOn
+  usbLocked = $usbLocked
+  patchesOk = $patchesOk
+  openPorts = $openPorts
+} | ConvertTo-Json -Depth 3 -Compress
+"#;
+    let out = std::process::Command::new("powershell.exe")
+      .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps])
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      return Ok(String::from_utf8_lossy(&out.stdout).trim().to_string());
+    }
+    return Err(String::from_utf8_lossy(&out.stderr).trim().to_string());
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Ok("{\"hostname\":\"Workstation\",\"username\":\"user\",\"os\":\"Non-Windows\",\"firewall\":true,\"edr\":true,\"bitlocker\":true,\"usbLocked\":false,\"patchesOk\":true,\"openPorts\":[]}".into())
+  }
+}
+
+#[tauri::command]
+fn set_usb_storage_lock(locked: bool) -> Result<bool, String> {
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let usb_start = if locked { "4" } else { "3" };
+    let deny_all = if locked { "1" } else { "0" };
+    let pnp_cmd = if locked {
+      "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match '^USBSTOR\\\\' -and $_.Status -eq 'OK' } | Disable-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue"
+    } else {
+      "Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | Where-Object { $_.InstanceId -match '^USBSTOR\\\\' -and $_.Status -ne 'OK' } | Enable-PnpDevice -Confirm:$false -ErrorAction SilentlyContinue"
+    };
+    let ps_body = format!(
+      "$ErrorActionPreference = 'SilentlyContinue'\r\n\
+Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\USBSTOR' -Name 'Start' -Value {usb_start} -Type DWord -Force\r\n\
+if (Test-Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\UASPStor') {{ Set-ItemProperty -Path 'HKLM:\\SYSTEM\\CurrentControlSet\\Services\\UASPStor' -Name 'Start' -Value {usb_start} -Type DWord -Force }}\r\n\
+New-Item -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\RemovableStorageDevices' -Force | Out-Null\r\n\
+Set-ItemProperty -Path 'HKLM:\\SOFTWARE\\Policies\\Microsoft\\Windows\\RemovableStorageDevices' -Name 'Deny_All' -Value {deny_all} -Type DWord -Force\r\n\
+{pnp_cmd}\r\n",
+      usb_start = usb_start, deny_all = deny_all, pnp_cmd = pnp_cmd
+    );
+    let tmp_ps = std::env::temp_dir().join("threatnexa_usb_policy.ps1");
+    std::fs::write(&tmp_ps, ps_body).map_err(|e| e.to_string())?;
+    let runner = format!(
+      "$ErrorActionPreference='Stop'; $p = Start-Process powershell.exe -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-WindowStyle','Hidden','-File','{}' -Verb RunAs -Wait -PassThru; if ($p.ExitCode -ne 0) {{ exit $p.ExitCode }}",
+      tmp_ps.to_string_lossy().replace("'", "''")
+    );
+    let out = std::process::Command::new("powershell.exe")
+      .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &runner])
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&tmp_ps);
+    if out.status.success() {
+      return Ok(locked);
+    }
+    let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
+    return Err(if err.is_empty() { "UAC cancelled or permission denied".into() } else { err });
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Ok(locked)
+  }
+}
+
+#[tauri::command]
+fn list_usb_drives() -> Result<String, String> {
+  #[cfg(target_os = "windows")]
+  {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let ps = r#"
+$ErrorActionPreference = 'SilentlyContinue'
+$items = @()
+Get-CimInstance Win32_LogicalDisk -Filter "DriveType=2" | ForEach-Object {
+  $items += @{ id = ('DISK:' + $_.DeviceID); label = ($_.DeviceID + ' ' + ($_.VolumeName -replace '\s+',' ')).Trim(); type = 'USB Drive' }
+}
+Get-PnpDevice -PresentOnly | Where-Object { $_.InstanceId -match '^USBSTOR\\|^WPDBUSENUM\\' -and $_.Status -eq 'OK' } | ForEach-Object {
+  $items += @{ id = $_.InstanceId; label = $_.FriendlyName; type = 'USB Device' }
+}
+ConvertTo-Json -InputObject @($items) -Depth 3 -Compress
+"#;
+    let out = std::process::Command::new("powershell.exe")
+      .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", ps])
+      .creation_flags(CREATE_NO_WINDOW)
+      .output()
+      .map_err(|e| e.to_string())?;
+    if out.status.success() {
+      let txt = String::from_utf8_lossy(&out.stdout).trim().to_string();
+      return Ok(if txt.is_empty() { "[]".into() } else { txt });
+    }
+    return Ok("[]".into());
+  }
+  #[cfg(not(target_os = "windows"))]
+  {
+    Ok("[]".into())
+  }
+}
+
+fn main() {
+  tauri::Builder::default()
+    .invoke_handler(tauri::generate_handler![
+      open_external,
+      save_shared_state,
+      load_shared_state,
+      list_running_apps,
+      stop_running_app,
+      send_real_email,
+      get_app_version,
+      check_for_app_update,
+      download_and_run_update,
+      scan_laptop_security,
+      set_usb_storage_lock,
+      list_usb_drives
+    ])
+    .run(tauri::generate_context!())
+    .expect("error while running tauri application");
+}
