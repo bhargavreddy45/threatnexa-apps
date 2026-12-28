@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ThreatNexa Level 1 Boss",
+  "version": "1.0.0",
+  "identifier": "com.threatnexa.level1",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "ThreatNexa Level 1 Boss",
+        "width": 1280,
+        "height": 820,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "publisher": "ThreatNexa Security",
+    "copyright": "Copyright (c) 2026 ThreatNexa Security",
+    "shortDescription": "ThreatNexa Level 1 Executive App for governance, USB/app/file control, and escalations.",
+    "longDescription": "ThreatNexa Level 1 Executive App for governance, USB/app/file control, and escalations.",
+    "category": "Utility",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  }
+}

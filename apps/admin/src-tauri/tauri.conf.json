@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "ThreatNexa Admin",
+  "version": "1.0.0",
+  "identifier": "com.threatnexa.admin",
+  "build": {
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "title": "ThreatNexa Admin",
+        "width": 1280,
+        "height": 820,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.ico",
+      "icons/icon.png"
+    ],
+    "publisher": "ThreatNexa Security",
+    "copyright": "Copyright (c) 2026 ThreatNexa Security",
+    "shortDescription": "ThreatNexa Admin Command Center for monitoring, alerts, and endpoint security policies.",
+    "longDescription": "ThreatNexa Admin Command Center for monitoring, alerts, and endpoint security policies.",
+    "category": "Utility",
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      }
+    }
+  }
+}

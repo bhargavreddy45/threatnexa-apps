@@ -1,0 +1,41 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "security"
+      - "dependencies"
+
+  - package-ecosystem: "cargo"
+    directory: "/apps/admin/src-tauri"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "security"
+      - "dependencies"
+
+  - package-ecosystem: "cargo"
+    directory: "/apps/level1/src-tauri"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "security"
+      - "dependencies"
+
+  - package-ecosystem: "cargo"
+    directory: "/apps/level2/src-tauri"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "security"
+      - "dependencies"
+
+  - package-ecosystem: "cargo"
+    directory: "/apps/level3/src-tauri"
+    schedule:
+      interval: "weekly"
+    labels:
+      - "security"
+      - "dependencies"
