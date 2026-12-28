@@ -1,0 +1,108 @@
+name: Build ThreatNexa Installers
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      build_macos:
+        description: 'Also build macOS (.dmg) installers'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ (github.event_name == 'workflow_dispatch' && inputs.build_macos) && fromJSON('["windows-latest","macos-latest"]') || fromJSON('["windows-latest"]') }}
+        app: [admin, level1, level2, level3]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Stamp Build Version
+        run: |
+          node -e "const fs=require('fs'),p='apps/${{ matrix.app }}/src-tauri/tauri.conf.json',c=JSON.parse(fs.readFileSync(p,'utf8'));c.version='1.0.${{ github.run_number }}';fs.writeFileSync(p,JSON.stringify(c,null,2));"
+
+      - name: Build Tauri Installer (.msi / .exe / .dmg)
+        working-directory: apps/${{ matrix.app }}
+        run: npx --yes @tauri-apps/cli@2 build
+
+      - name: Optional Windows Authenticode Code Signing
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        env:
+          WIN_CERT_BASE64: ${{ secrets.WIN_CERT_BASE64 }}
+          WIN_CERT_PASSWORD: ${{ secrets.WIN_CERT_PASSWORD }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WIN_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:WIN_CERT_PASSWORD)) {
+            Write-Host "No code-signing certificate secret configured (WIN_CERT_BASE64 / WIN_CERT_PASSWORD). Skipping signing."
+            exit 0
+          }
+          $certPath = Join-Path $env:RUNNER_TEMP "threatnexa-codesign.pfx"
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:WIN_CERT_BASE64))
+          $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Recurse -Filter signtool.exe -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -match 'x64' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+          if (-not $signtool) { Write-Host "signtool.exe not found"; exit 0 }
+          $files = Get-ChildItem "apps/${{ matrix.app }}/src-tauri/target/release/bundle" -Recurse -Include *.exe,*.msi -ErrorAction SilentlyContinue
+          foreach ($f in $files) {
+            & $signtool sign /f $certPath /p $env:WIN_CERT_PASSWORD /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 $f.FullName
+          }
+          Remove-Item $certPath -Force -ErrorAction SilentlyContinue
+
+      - name: Upload Installer Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ThreatNexa-${{ matrix.app }}-${{ matrix.os }}
+          path: |
+            apps/${{ matrix.app }}/src-tauri/target/release/bundle/msi/*.msi
+            apps/${{ matrix.app }}/src-tauri/target/release/bundle/nsis/*.exe
+            apps/${{ matrix.app }}/src-tauri/target/release/bundle/dmg/*.dmg
+
+  release:
+    needs: build
+    if: ${{ github.event_name == 'push' && !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Built Installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+
+      - name: Flatten Release Assets & Generate SHA-256 Checksums
+        run: |
+          mkdir -p dist-release
+          find release-assets -type f \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" \) -exec cp {} dist-release/ \;
+          (cd dist-release && sha256sum * > SHA256SUMS.txt)
+          ls -la dist-release/
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: ThreatNexa Suite v1.0.${{ github.run_number }}
+          body: |
+            **Changes in this update:** ${{ github.event.head_commit.message || 'Latest ThreatNexa Suite improvements and fixes.' }}
+
+            Automated Windows build of ThreatNexa Admin, Level 1, Level 2, and Level 3 installers.
+            - Verify download integrity with `SHA256SUMS.txt`.
+            - Windows SmartScreen / Chrome may show an "Unknown publisher" warning until an Authenticode certificate is added via repository secrets (`WIN_CERT_BASE64`, `WIN_CERT_PASSWORD`).
+          files: dist-release/*
+          draft: false
+          prerelease: false
