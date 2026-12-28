@@ -171,7 +171,7 @@ jobs:
 
       - name: Generate Build Provenance Attestation (Public Repos)
         continue-on-error: true
-        uses: actions/attest-build-provenance@v1
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: 'dist-release/*.msi'
 
