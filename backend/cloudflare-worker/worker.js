@@ -1,5 +1,5 @@
 /**
- * ThreatNexa Enterprise Zero-Trust API Proxy (Cloudflare Worker + Optional D1)
+ * ThreatNexa Enterprise Zero-Trust API Proxy (Cloudflare Worker + D1)
  *
  * Keeps RESEND_API_KEY strictly server-side so zero API keys are embedded
  * in distributed desktop installers (.msi / .exe / .dmg).
@@ -8,7 +8,7 @@
  *   - RESEND_API_KEY
  *   - THREATNEXA_API_TOKEN
  *
- * Optional D1 binding in wrangler.toml:
+ * D1 binding in wrangler.toml:
  *   - DB (see schema.sql)
  */
 
@@ -17,7 +17,7 @@ const JSON_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Cache-Control": "no-store",
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Methods": "GET, POST, PATCH, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers": "Authorization, Content-Type",
 };
 
@@ -103,15 +103,16 @@ export default {
       return respond(200, { status: "sent", requestId });
     }
 
-    // 2. Centralized Incident Case Management (D1)
-    if (url.pathname === "/api/incidents") {
-      if (!env.DB) return respond(503, { error: "D1 database binding (DB) not configured", requestId });
+    if (!env.DB) {
+      return respond(503, { error: "D1 database binding (DB) not configured", requestId });
+    }
 
+    // 2. Centralized Incident Case Management
+    if (url.pathname === "/api/incidents") {
       if (request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT * FROM incidents ORDER BY updated_at DESC LIMIT 200").all();
         return respond(200, { incidents: results || [], requestId });
       }
-
       if (request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
@@ -124,7 +125,6 @@ export default {
         const notes = String(body.notes || "").trim();
         const sla = Number.isFinite(body.sla_minutes) ? Math.max(15, Math.min(10080, Number(body.sla_minutes))) : 240;
         const now = new Date().toISOString();
-
         if (!title) return respond(400, { error: "Incident title required", requestId });
 
         await env.DB.prepare(
@@ -134,20 +134,16 @@ export default {
              title=excluded.title, severity=excluded.severity, status=excluded.status,
              assignee=excluded.assignee, notes=excluded.notes, updated_at=excluded.updated_at`
         ).bind(id, title, severity, status, assignee, source, notes, sla, now, now).run();
-
         return respond(200, { id, status: "saved", requestId });
       }
     }
 
-    // 3. Centralized Immutable Audit Trail (D1)
+    // 3. Centralized Immutable Audit Trail
     if (url.pathname === "/api/audit") {
-      if (!env.DB) return respond(503, { error: "D1 database binding (DB) not configured", requestId });
-
       if (request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT * FROM audit_events ORDER BY ts_ms DESC LIMIT 200").all();
         return respond(200, { events: results || [], requestId });
       }
-
       if (request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
@@ -162,6 +158,162 @@ export default {
           requestId
         ).run();
         return respond(201, { status: "logged", requestId });
+      }
+    }
+
+    // 4. Multi-Laptop Fleet Rollup
+    if (url.pathname === "/api/endpoints") {
+      if (request.method === "GET") {
+        const { results } = await env.DB.prepare("SELECT * FROM endpoints ORDER BY score ASC, last_seen DESC LIMIT 200").all();
+        return respond(200, { endpoints: results || [], requestId });
+      }
+      if (request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+        const hostname = String(body.hostname || "").trim().slice(0, 120);
+        if (!hostname) return respond(400, { error: "hostname required", requestId });
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO endpoints (hostname, username, os, score, grade, defender_active, firewall_profiles, bitlocker, usb_locked, last_seen)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(hostname) DO UPDATE SET
+             username=excluded.username, os=excluded.os, score=excluded.score, grade=excluded.grade,
+             defender_active=excluded.defender_active, firewall_profiles=excluded.firewall_profiles,
+             bitlocker=excluded.bitlocker, usb_locked=excluded.usb_locked, last_seen=excluded.last_seen`
+        ).bind(
+          hostname,
+          String(body.username || "unknown").slice(0, 80),
+          String(body.os || "Windows").slice(0, 80),
+          Math.max(0, Math.min(100, Number(body.score || 0))),
+          String(body.grade || "C").slice(0, 4),
+          body.defender_active ? 1 : 0,
+          Number(body.firewall_profiles || 0),
+          body.bitlocker ? 1 : 0,
+          body.usb_locked ? 1 : 0,
+          now
+        ).run();
+        return respond(200, { hostname, status: "synced", requestId });
+      }
+    }
+
+    // 5. Cross-Laptop Meetings Sync
+    if (url.pathname === "/api/meetings") {
+      if (request.method === "GET") {
+        const { results } = await env.DB.prepare("SELECT * FROM meetings ORDER BY created_at DESC LIMIT 100").all();
+        return respond(200, { meetings: results || [], requestId });
+      }
+      if (request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+        const id = String(body.id || `MTG-${Date.now()}`).slice(0, 80);
+        const title = String(body.title || "").trim().slice(0, 160);
+        const roomSlug = String(body.room_slug || "").trim().slice(0, 120);
+        if (!title || !roomSlug) return respond(400, { error: "title and room_slug required", requestId });
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO meetings (id, title, company, room_slug, allowed_roles, scheduled_at, created_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             title=excluded.title, company=excluded.company, allowed_roles=excluded.allowed_roles, scheduled_at=excluded.scheduled_at`
+        ).bind(
+          id, title, String(body.company || "General").slice(0, 100), roomSlug,
+          String(body.allowed_roles || "admin,level1,level2,level3").slice(0, 100),
+          String(body.scheduled_at || "").slice(0, 60),
+          String(body.created_by || "ADMIN").slice(0, 40),
+          now
+        ).run();
+        return respond(200, { id, status: "saved", requestId });
+      }
+    }
+
+    // 6. Tracked Domains & SSL Expiry Sync
+    if (url.pathname === "/api/domains") {
+      if (request.method === "GET") {
+        const { results } = await env.DB.prepare("SELECT * FROM domains ORDER BY updated_at DESC LIMIT 200").all();
+        return respond(200, { domains: results || [], requestId });
+      }
+      if (request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+        const domain = String(body.domain || "").trim().toLowerCase().slice(0, 160);
+        if (!domain || !domain.includes(".")) return respond(400, { error: "valid domain required", requestId });
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO domains (domain, ssl_expiry, renewal_date, dns_score, last_check, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?)
+           ON CONFLICT(domain) DO UPDATE SET
+             ssl_expiry=excluded.ssl_expiry, renewal_date=excluded.renewal_date,
+             dns_score=excluded.dns_score, last_check=excluded.last_check, updated_at=excluded.updated_at`
+        ).bind(
+          domain,
+          String(body.ssl_expiry || "").slice(0, 20),
+          String(body.renewal_date || "").slice(0, 20),
+          body.dns_score == null ? null : Number(body.dns_score),
+          String(body.last_check || "").slice(0, 40),
+          now
+        ).run();
+        return respond(200, { domain, status: "saved", requestId });
+      }
+    }
+
+    // 7. Employee Awareness Quiz Results
+    if (url.pathname === "/api/quiz") {
+      if (request.method === "GET") {
+        const { results } = await env.DB.prepare("SELECT * FROM quiz_results ORDER BY completed_at DESC LIMIT 200").all();
+        return respond(200, { results: results || [], requestId });
+      }
+      if (request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+        const id = String(body.id || `QZ-${Date.now()}`).slice(0, 80);
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO quiz_results (id, user_name, role, score, total, passed, completed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          id,
+          String(body.user_name || "Employee").slice(0, 80),
+          String(body.role || "level3").slice(0, 20),
+          Number(body.score || 0),
+          Math.max(1, Number(body.total || 5)),
+          body.passed ? 1 : 0,
+          now
+        ).run();
+        return respond(201, { id, status: "recorded", requestId });
+      }
+    }
+
+    // 8. Client Billing / Plan & Renewal Records
+    if (url.pathname === "/api/billing") {
+      if (request.method === "GET") {
+        const { results } = await env.DB.prepare("SELECT * FROM client_billing ORDER BY updated_at DESC LIMIT 200").all();
+        return respond(200, { records: results || [], requestId });
+      }
+      if (request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+        const id = String(body.id || `BIL-${Date.now()}`).slice(0, 80);
+        const company = String(body.company || "").trim().slice(0, 120);
+        if (!company) return respond(400, { error: "company required", requestId });
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO client_billing (id, company, plan_tier, monthly_inr, seats, renewal_date, status, notes, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             company=excluded.company, plan_tier=excluded.plan_tier, monthly_inr=excluded.monthly_inr,
+             seats=excluded.seats, renewal_date=excluded.renewal_date, status=excluded.status,
+             notes=excluded.notes, updated_at=excluded.updated_at`
+        ).bind(
+          id, company,
+          String(body.plan_tier || "Founding Pilot").slice(0, 60),
+          Math.max(0, Number(body.monthly_inr || 0)),
+          Math.max(1, Number(body.seats || 1)),
+          String(body.renewal_date || "").slice(0, 20),
+          String(body.status || "Pilot").slice(0, 30),
+          String(body.notes || "").slice(0, 300),
+          now
+        ).run();
+        return respond(200, { id, status: "saved", requestId });
       }
     }
 

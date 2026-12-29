@@ -40,3 +40,45 @@ CREATE TABLE IF NOT EXISTS endpoints (
   usb_locked INTEGER NOT NULL DEFAULT 0,
   last_seen TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS meetings (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  company TEXT NOT NULL DEFAULT 'General',
+  room_slug TEXT NOT NULL,
+  allowed_roles TEXT NOT NULL DEFAULT 'admin,level1,level2,level3',
+  scheduled_at TEXT NOT NULL DEFAULT '',
+  created_by TEXT NOT NULL DEFAULT 'ADMIN',
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS domains (
+  domain TEXT PRIMARY KEY,
+  ssl_expiry TEXT NOT NULL DEFAULT '',
+  renewal_date TEXT NOT NULL DEFAULT '',
+  dns_score INTEGER,
+  last_check TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS quiz_results (
+  id TEXT PRIMARY KEY,
+  user_name TEXT NOT NULL,
+  role TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  total INTEGER NOT NULL,
+  passed INTEGER NOT NULL DEFAULT 0,
+  completed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS client_billing (
+  id TEXT PRIMARY KEY,
+  company TEXT NOT NULL,
+  plan_tier TEXT NOT NULL DEFAULT 'Founding Pilot',
+  monthly_inr INTEGER NOT NULL DEFAULT 0,
+  seats INTEGER NOT NULL DEFAULT 1,
+  renewal_date TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'Pilot',
+  notes TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL
+);
