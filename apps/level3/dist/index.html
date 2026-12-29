@@ -1807,7 +1807,12 @@
       mitrePlaybooks: 'MITRE ATT&CK Playbooks',
       isoCompliance: 'ISO 27001 / NIST Readiness',
       threatIntel: 'Threat Intel & IOC Lookup',
-      startupAudit: 'Startup Persistence Audit'
+      startupAudit: 'Startup Persistence Audit',
+      phishingChecker: 'Employee Phishing Link Checker',
+      passwordHygiene: 'Offline Password Hygiene & Generator',
+      ownerSafetyCard: 'Owner "Am I Safe?" Status Card',
+      domainSslTracker: 'Domain, SSL & DNS Expiry Tracker',
+      secretLeakGuard: 'Secret & PII Leak Guard (DLP)'
     };
 
     const LOCKED_APP = (window.THREATNEXA_LOCKED_APP && ['admin', 'level1', 'level2', 'level3'].includes(window.THREATNEXA_LOCKED_APP)) ? window.THREATNEXA_LOCKED_APP : null;
@@ -6882,6 +6887,18 @@
     <svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
     <span class="tn-rail-label">Startup Audit</span>
   </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="phish" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPhish()" title="Employee Phishing Link &amp; Email Checker">
+    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4m0 4h.01"/></svg>
+    <span class="tn-rail-label">Phishing Checker</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="pw" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPw()" title="Offline Password Hygiene &amp; Generator">
+    <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+    <span class="tn-rail-label">Password Hygiene</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="secret" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenSecret()" title="Offline Secret &amp; PII Leak Guard (DLP)">
+    <svg viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
+    <span class="tn-rail-label">Secret &amp; PII Guard</span>
+  </button>
 
   <div class="tn-rail-section">Governance</div>
   <button type="button" class="tn-rail-btn" data-tn-view="audit" data-tn-roles="admin,level1" onclick="window.tnMncOpenAudit()" title="Immutable Audit Trail">
@@ -6891,6 +6908,14 @@
   <button type="button" class="tn-rail-btn" onclick="window.tnMncExportReport()" data-tn-roles="admin,level1" title="Executive Report (PDF)">
     <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
     <span class="tn-rail-label">Executive Report</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="safety" data-tn-roles="admin,level1" onclick="window.tnMncOpenSafety()" title="Plain-English Owner Security Summary">
+    <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+    <span class="tn-rail-label">Am I Safe? Card</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="domains" data-tn-roles="admin,level1" onclick="window.tnMncOpenDomains()" title="Domain, SSL &amp; DNS Expiry Tracker">
+    <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+    <span class="tn-rail-label">Domain &amp; SSL Tracker</span>
   </button>
   <button type="button" class="tn-rail-btn" data-tn-view="compliance" data-tn-roles="admin,level1" onclick="window.tnMncOpenCompliance()" title="ISO 27001 / NIST Readiness">
     <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -7292,6 +7317,145 @@
       </div>
     </div>
     <div id="tn-startup-body" style="margin-top:14px;font-size:12px;color:#cbd5e1;">Click Re-scan to inspect Windows startup persistence entries.</div>
+  </div>
+</div>
+
+
+<!-- Employee Phishing Link & Email Checker (100% Client-Side Heuristic + Escalate) -->
+<div id="tn-phish-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div>
+        <strong style="font-size:17px;">Employee Phishing Link &amp; Email Checker</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Paste a suspicious link, sender address, or message before clicking. Runs locally with zero upload.</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
+      <input id="tn-phish-sender" class="tn-input" type="text" placeholder="Optional sender email (e.g., support@paypa1-verify.xyz)" />
+      <textarea id="tn-phish-input" class="tn-input" rows="5" placeholder="Paste suspicious URL or full email / SMS / WhatsApp text here..." style="resize:vertical;font-family:monospace;font-size:12px;"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncCheckPhish()">Analyze Risk</button>
+        <button type="button" class="tn-btn-ghost" onclick="document.getElementById('tn-phish-sender').value='alert@micros0ft-secure.xyz';document.getElementById('tn-phish-input').value='URGENT: Your account is suspended. Verify your OTP immediately at http://bit.ly/reset-now or lose access in 2 hours. Attached: invoice.zip';window.tnMncCheckPhish();">Try Sample Scam</button>
+        <button type="button" class="tn-btn-ghost" onclick="document.getElementById('tn-phish-sender').value='';document.getElementById('tn-phish-input').value='';document.getElementById('tn-phish-body').innerHTML='Paste any suspicious link or message above to run an instant phishing check.';">Clear</button>
+      </div>
+    </div>
+    <div id="tn-phish-body" style="margin-top:14px;font-size:12.5px;color:#cbd5e1;">Paste any suspicious link or message above to run an instant phishing check.</div>
+  </div>
+</div>
+
+<!-- Offline Password Hygiene & Generator (Zero Network Requests) -->
+<div id="tn-pw-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div>
+        <strong style="font-size:17px;">Offline Password Hygiene &amp; Generator</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">100% offline &mdash; passwords are never sent, logged, or saved anywhere.</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+
+    <div class="tn-mnc-tile" style="margin-top:14px;">
+      <div style="font-size:11.5px;text-transform:uppercase;color:#67e8f9;font-weight:700;margin-bottom:8px;">Check Password Strength (Local)</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="tn-pw-check" class="tn-input" style="flex:1;font-family:monospace;" type="password" placeholder="Type or paste a password to test locally..." oninput="window.tnMncEvalPw()" />
+        <button type="button" class="tn-btn-ghost" onclick="const el=document.getElementById('tn-pw-check');el.type=el.type==='password'?'text':'password';this.textContent=el.type==='password'?'Show':'Hide';">Show</button>
+      </div>
+      <div id="tn-pw-eval" style="margin-top:10px;font-size:12px;color:#94a3b8;">Enter a password above to measure entropy, patterns, and crack-time resistance.</div>
+    </div>
+
+    <div class="tn-mnc-tile" style="margin-top:12px;">
+      <div style="font-size:11.5px;text-transform:uppercase;color:#67e8f9;font-weight:700;margin-bottom:8px;">Generate Strong Password / Passphrase</div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input id="tn-pw-out" class="tn-input" style="flex:1;font-family:monospace;font-size:14px;" type="text" readonly placeholder="Click Generate..." />
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncGenPw()">Generate</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCopyPw()">Copy</button>
+      </div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:10px;font-size:12px;color:#cbd5e1;">
+        <label style="display:inline-flex;align-items:center;gap:6px;">Length: <strong id="tn-pw-len-val">20</strong> <input id="tn-pw-len" type="range" min="12" max="40" value="20" oninput="document.getElementById('tn-pw-len-val').textContent=this.value;window.tnMncGenPw();" /></label>
+        <label style="display:inline-flex;align-items:center;gap:4px;"><input id="tn-pw-up" type="checkbox" checked onchange="window.tnMncGenPw()" /> A-Z</label>
+        <label style="display:inline-flex;align-items:center;gap:4px;"><input id="tn-pw-lo" type="checkbox" checked onchange="window.tnMncGenPw()" /> a-z</label>
+        <label style="display:inline-flex;align-items:center;gap:4px;"><input id="tn-pw-num" type="checkbox" checked onchange="window.tnMncGenPw()" /> 0-9</label>
+        <label style="display:inline-flex;align-items:center;gap:4px;"><input id="tn-pw-sym" type="checkbox" checked onchange="window.tnMncGenPw()" /> !@#$</label>
+        <label style="display:inline-flex;align-items:center;gap:4px;"><input id="tn-pw-noamb" type="checkbox" checked onchange="window.tnMncGenPw()" /> No 0/O/1/l</label>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:10px;align-items:center;">
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncGenPassphrase()">Generate 4-Word Passphrase</button>
+        <span id="tn-pw-copy-status" style="font-size:11.5px;color:#34d399;"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Offline Secret & PII Leak Guard (DLP) -->
+<div id="tn-secret-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div>
+        <strong style="font-size:17px;">Offline Secret &amp; PII Leak Guard (DLP)</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Scan code, emails, or docs for leaked API keys, cards, emails, phones, or IDs before sharing. 100% local.</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:8px;">
+      <textarea id="tn-secret-input" class="tn-input" rows="6" placeholder="Paste text, config, or email draft here to scan for accidental secrets or customer PII..." style="resize:vertical;font-family:monospace;font-size:12px;"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncScanSecrets()">Scan Text</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncRedactSecrets()">Copy Redacted Version</button>
+        <button type="button" class="tn-btn-ghost" onclick="document.getElementById('tn-secret-input').value='';document.getElementById('tn-secret-body').innerHTML='Paste any snippet above to check for accidentally exposed API keys or sensitive data.';">Clear</button>
+      </div>
+    </div>
+    <div id="tn-secret-body" style="margin-top:14px;font-size:12.5px;color:#cbd5e1;">Paste any snippet above to check for accidentally exposed API keys or sensitive data.</div>
+  </div>
+</div>
+
+<!-- Owner "Am I Safe?" Plain-English Executive Card -->
+<div id="tn-safety-overlay" class="tn-mnc-overlay" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:760px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tn-border);">
+      <div>
+        <strong style="font-size:18px;">Owner &ldquo;Am I Safe?&rdquo; Status Card</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Plain-English security snapshot for founders, directors &amp; non-technical owners</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncCopySafety()">Copy Summary</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncRefreshSafety()">Refresh</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+      </div>
+    </div>
+    <div id="tn-safety-body" style="margin-top:14px;"></div>
+  </div>
+</div>
+
+<!-- Domain, SSL & DNS Expiry Tracker -->
+<div id="tn-domains-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:780px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div>
+        <strong style="font-size:17px;">Domain, SSL &amp; DNS Expiry Tracker</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Track domain renewals, SSL cert expiries &amp; live SPF/DMARC health (stored locally per workstation)</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+    <div class="tn-mnc-tile" style="margin-top:14px;">
+      <div style="display:grid;grid-template-columns:2fr 1fr 1fr auto;gap:8px;align-items:end;">
+        <div>
+          <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Domain</label>
+          <input id="tn-dom-name" class="tn-input" style="width:100%;" type="text" placeholder="e.g., threatnexa.in" />
+        </div>
+        <div>
+          <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">SSL Expiry</label>
+          <input id="tn-dom-ssl" class="tn-input" style="width:100%;" type="date" />
+        </div>
+        <div>
+          <label style="font-size:11px;color:#94a3b8;display:block;margin-bottom:4px;">Domain Renewal</label>
+          <input id="tn-dom-ren" class="tn-input" style="width:100%;" type="date" />
+        </div>
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncAddDomain()">Add Domain</button>
+      </div>
+      <div id="tn-dom-msg" style="font-size:11.5px;color:#94a3b8;margin-top:6px;"></div>
+    </div>
+    <div id="tn-dom-list" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
   </div>
 </div>
 
@@ -8274,6 +8438,338 @@
     }
   };
 
+  // --- Employee Phishing Link & Email Checker ---
+  window.tnMncOpenPhish = function() {
+    window.tnMncCloseAll(); setActiveRail('phish');
+    document.getElementById('tn-phish-overlay').classList.add('open');
+  };
+  window.tnMncCheckPhish = async function() {
+    const sender = String(document.getElementById('tn-phish-sender').value || '').trim();
+    const raw = String(document.getElementById('tn-phish-input').value || '').trim();
+    const body = document.getElementById('tn-phish-body');
+    if (!raw && !sender) { body.innerHTML = '<div class="tn-mnc-badge-warn">Paste a suspicious URL, sender, or message text first.</div>'; return; }
+    const text = (sender + ' ' + raw).toLowerCase();
+    const flags = [];
+    let score = 0;
+    const addFlag = (pts, msg) => { score += pts; flags.push({ pts, msg }); };
+
+    // Extract URLs
+    const urls = raw.match(/https?:\/\/[^\s"'<>)]+/gi) || [];
+    const riskyTlds = /\.(xyz|top|tk|ml|ga|cf|gq|click|zip|mov|cam|ru|work|support|monster)(\/|$|:|\?|#)/i;
+    const shorteners = /https?:\/\/(bit\.ly|tinyurl\.com|t\.co|cutt\.ly|rb\.gy|is\.gd|shorturl\.at)\//i;
+    const brandLookalike = /(paypa1|micros0ft|g00gle|amaz0n|app1e|hdfc[-_]?sec|sbi[-_]?kyc|icici[-_]?verify|netf1ix|faceb00k|instagr4m)/i;
+
+    if (sender) {
+      if (riskyTlds.test(sender + '/')) addFlag(25, 'Sender uses a high-risk disposable TLD (' + sender.split('@').pop() + ').');
+      if (brandLookalike.test(sender)) addFlag(35, 'Sender domain contains a brand-impersonation lookalike pattern.');
+      if (sender.includes('xn--')) addFlag(30, 'Sender uses punycode (xn--) which can disguise fake characters.');
+    }
+    urls.forEach(u => {
+      if (/^http:\/\//i.test(u)) addFlag(12, 'Insecure HTTP link (no HTTPS encryption): ' + u.slice(0, 60));
+      if (/https?:\/\/\d{1,3}(\.\d{1,3}){3}/.test(u)) addFlag(35, 'Link points directly to a raw IP address instead of a domain.');
+      if (/@/.test(u)) addFlag(30, 'URL contains "@" trick to hide the real destination website.');
+      if (/xn--/i.test(u)) addFlag(30, 'URL uses punycode (xn--) to spoof a legitimate domain.');
+      if (riskyTlds.test(u)) addFlag(25, 'Link uses a high-risk top-level domain.');
+      if (shorteners.test(u)) addFlag(20, 'Shortened link hides its real destination: ' + u.slice(0, 50));
+      try {
+        const host = new URL(u).hostname;
+        if (host.split('.').length >= 5) addFlag(18, 'Excessive subdomains used to disguise host: ' + host);
+      } catch (_) {}
+    });
+    if (brandLookalike.test(raw)) addFlag(30, 'Text contains a known brand-impersonation lookalike.');
+    const urgent = [
+      ['urgent|immediately|action required|final notice|expires? in \d', 15, 'Creates artificial urgency or threat of deadline.'],
+      ['account (is |has been )?(suspended|locked|blocked|compromised)', 22, 'Threatens account suspension to trigger panic.'],
+      ['verify (your )?(account|identity|kyc|otp|password|card|bank)', 20, 'Asks to verify credentials, OTP, KYC, or bank details.'],
+      ['(gift card|wire transfer|overdue invoice|crypto wallet|upi pin)', 22, 'Requests payment, gift cards, UPI PIN, or urgent transfer.'],
+      ['\.(exe|scr|bat|ps1|vbs|js|iso|zip|rar|hta)\b', 22, 'Mentions a potentially dangerous executable or archive attachment.']
+    ];
+    urgent.forEach(([re, pts, msg]) => {
+      if (new RegExp(re, 'i').test(text)) addFlag(pts, msg);
+    });
+
+    score = Math.min(100, score);
+    const verdict = score >= 60 ? ['HIGH RISK — DO NOT CLICK', 'tn-mnc-badge-crit', 'High'] : score >= 25 ? ['CAUTION — VERIFY FIRST', 'tn-mnc-badge-warn', 'Medium'] : ['LOW RISK — NO OBVIOUS TRAPS', 'tn-mnc-badge-ok', 'Low'];
+    await window.tnMncAudit('PHISHING_CHECK', (sender || urls[0] || raw).slice(0, 64), verdict[2].toUpperCase() + '_' + score);
+    const firstUrl = urls[0] || '';
+    const pivotHtml = firstUrl
+      ? '<button type="button" class="tn-btn-ghost" data-ext="' + esc('https://urlscan.io/search/#' + encodeURIComponent(firstUrl)) + '" onclick="const inv=window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke:null;if(inv){inv(\'open_external\',{url:this.dataset.ext}).catch(()=>window.open(this.dataset.ext,\'_blank\'));}else{window.open(this.dataset.ext,\'_blank\');}">Inspect on URLScan &#8599;</button>'
+      : '';
+    const advice = score >= 60
+      ? 'Do not click links, reply, or open attachments. Escalate to your IT/Security team immediately and delete the message after verification.'
+      : score >= 25
+      ? 'Verify the sender through a separate official channel (phone call or saved website bookmark) before responding.'
+      : 'No common phishing patterns matched, though always double-check unexpected attachments or payment requests.';
+
+    body.innerHTML =
+      '<div class="tn-mnc-tile">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<div><div style="font-size:11px;color:#94a3b8;text-transform:uppercase;">Phishing Risk Score</div><div style="font-size:28px;font-weight:800;">' + score + '/100</div></div>' +
+          '<span class="' + verdict[1] + '" style="font-size:12px;">' + verdict[0] + '</span>' +
+        '</div>' +
+        '<div style="margin-top:8px;font-size:12px;color:#cbd5e1;">' + esc(advice) + '</div>' +
+        (flags.length
+          ? '<ul style="margin:10px 0 0 18px;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12px;color:#fca5a5;">' + flags.map(f => '<li>' + esc(f.msg) + ' <span style="color:#94a3b8;">(+' + f.pts + ')</span></li>').join('') + '</ul>'
+          : '<div style="margin-top:8px;font-size:12px;color:#6ee7b7;">No suspicious links, urgency tactics, or lookalikes detected.</div>') +
+        '<div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">' +
+          '<button type="button" class="tn-btn-primary" data-case-title="' + esc('Reported Phishing (' + score + '/100): ' + (sender || firstUrl || raw.slice(0, 40))) + '" onclick="window.tnMncQuickCase(this.dataset.caseTitle,\'' + (score>=60?'Critical':score>=25?'High':'Medium') + '\')">Escalate to Incident Case</button>' +
+          pivotHtml +
+        '</div>' +
+      '</div>';
+  };
+
+  // --- Offline Password Hygiene & Generator ---
+  const TN_WORDLIST = ['anchor','banyan','beacon','cipher','cloud','cobalt','comet','copper','coral','cypress','delta','ember','falcon','fjord','forest','granite','harbor','indigo','ivory','jungle','kestrel','lagoon','lantern','maple','marble','meadow','monsoon','nectar','oasis','orbit','orchid','pebble','phoenix','prairie','quartz','raven','redwood','ridge','saffron','shadow','silver','spruce','summit','temple','timber','topaz','tundra','velvet','voyage','willow','zephyr'];
+  window.tnMncOpenPw = function() {
+    window.tnMncCloseAll(); setActiveRail('pw');
+    document.getElementById('tn-pw-overlay').classList.add('open');
+    if (!document.getElementById('tn-pw-out').value) window.tnMncGenPw();
+  };
+  function secureRandInt(max) {
+    const arr = new Uint32Array(1);
+    crypto.getRandomValues(arr);
+    return arr[0] % max;
+  }
+  window.tnMncGenPw = function() {
+    const len = parseInt(document.getElementById('tn-pw-len').value || '20', 10);
+    const noAmb = document.getElementById('tn-pw-noamb').checked;
+    let pool = '';
+    if (document.getElementById('tn-pw-up').checked) pool += noAmb ? 'ABCDEFGHJKLMNPQRSTUVWXYZ' : 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    if (document.getElementById('tn-pw-lo').checked) pool += noAmb ? 'abcdefghijkmnopqrstuvwxyz' : 'abcdefghijklmnopqrstuvwxyz';
+    if (document.getElementById('tn-pw-num').checked) pool += noAmb ? '23456789' : '0123456789';
+    if (document.getElementById('tn-pw-sym').checked) pool += '!@#$%^&*-_=+?';
+    if (!pool) pool = 'abcdefghijkmnopqrstuvwxyz23456789';
+    let out = '';
+    for (let i = 0; i < len; i++) out += pool[secureRandInt(pool.length)];
+    document.getElementById('tn-pw-out').value = out;
+    document.getElementById('tn-pw-copy-status').textContent = '';
+  };
+  window.tnMncGenPassphrase = function() {
+    const words = [];
+    for (let i = 0; i < 4; i++) {
+      const w = TN_WORDLIST[secureRandInt(TN_WORDLIST.length)];
+      words.push(w[0].toUpperCase() + w.slice(1));
+    }
+    words.push(String(100 + secureRandInt(899)));
+    document.getElementById('tn-pw-out').value = words.join('-');
+    document.getElementById('tn-pw-copy-status').textContent = '';
+  };
+  window.tnMncCopyPw = async function() {
+    const val = document.getElementById('tn-pw-out').value;
+    if (!val) return;
+    try { await navigator.clipboard.writeText(val); document.getElementById('tn-pw-copy-status').textContent = 'Copied to clipboard!'; }
+    catch (_) { document.getElementById('tn-pw-copy-status').textContent = 'Select and press Ctrl+C'; }
+  };
+  window.tnMncEvalPw = function() {
+    const pw = String(document.getElementById('tn-pw-check').value || '');
+    const out = document.getElementById('tn-pw-eval');
+    if (!pw) { out.innerHTML = 'Enter a password above to measure entropy, patterns, and crack-time resistance.'; return; }
+    let charset = 0;
+    if (/[a-z]/.test(pw)) charset += 26;
+    if (/[A-Z]/.test(pw)) charset += 26;
+    if (/[0-9]/.test(pw)) charset += 10;
+    if (/[^a-zA-Z0-9]/.test(pw)) charset += 32;
+    let entropy = Math.round(pw.length * Math.log2(Math.max(1, charset)));
+    const warns = [];
+    if (pw.length < 12) warns.push('Shorter than 12 characters.');
+    if (/(1234|2345|abcd|qwerty|asdf|password|admin|welcome|india|2024|2025|2026)/i.test(pw)) { entropy = Math.max(10, entropy - 28); warns.push('Contains a predictable word, year, or keyboard sequence.'); }
+    if (/(.)\1\1/.test(pw)) { entropy = Math.max(10, entropy - 12); warns.push('Contains 3+ repeated characters.'); }
+    const tier = entropy >= 80 ? ['Very Strong', '#34d399', 'Centuries (offline)'] : entropy >= 60 ? ['Strong', '#67e8f9', 'Decades to years'] : entropy >= 40 ? ['Moderate', '#fbbf24', 'Days to months'] : ['Weak — Change Now', '#f87171', 'Seconds to hours'];
+    out.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<strong style="color:' + tier[1] + ';">' + tier[0] + '</strong>' +
+        '<span style="font-size:11.5px;color:#cbd5e1;">~' + entropy + ' bits entropy &middot; Est. crack time: ' + tier[2] + '</span>' +
+      '</div>' +
+      '<div style="height:6px;border-radius:999px;background:#1e293b;margin-top:6px;overflow:hidden;"><div style="height:100%;width:' + Math.min(100, entropy) + '%;background:' + tier[1] + ';transition:width .2s;"></div></div>' +
+      (warns.length ? '<div style="margin-top:6px;font-size:11.5px;color:#fbbf24;">' + warns.map(esc).join(' ') + '</div>' : '<div style="margin-top:6px;font-size:11.5px;color:#34d399;">Great length and character diversity!</div>');
+  };
+
+  // --- Offline Secret & PII Leak Guard (DLP) ---
+  window.tnMncOpenSecret = function() {
+    window.tnMncCloseAll(); setActiveRail('secret');
+    document.getElementById('tn-secret-overlay').classList.add('open');
+  };
+  const SECRET_RULES = [
+    ['Resend API Key', /\bre_[A-Za-z0-9_]{20,}\b/g, 'Critical'],
+    ['AWS Access Key', /\bAKIA[0-9A-Z]{16}\b/g, 'Critical'],
+    ['GitHub Token', /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, 'Critical'],
+    ['Google API Key', /\bAIza[0-9A-Za-z\-_]{35}\b/g, 'Critical'],
+    ['OpenAI / Generic Secret Key', /\bsk-[A-Za-z0-9\-_]{20,}\b/g, 'Critical'],
+    ['Private Key Block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, 'Critical'],
+    ['Indian PAN Pattern', /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g, 'High'],
+    ['Possible Aadhaar (12-digit)', /\b[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, 'High'],
+    ['Card Number Pattern', /\b(?:\d[ -]*?){13,16}\b/g, 'High'],
+    ['Email Address', /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, 'Medium'],
+    ['Phone Number (IN/Intl)', /(?:\+?91[ -]?)?[6-9]\d{9}\b/g, 'Low']
+  ];
+  function maskMatch(s) {
+    if (s.length <= 6) return '***';
+    return s.slice(0, 3) + '****' + s.slice(-2);
+  }
+  window.tnMncScanSecrets = async function() {
+    const raw = String(document.getElementById('tn-secret-input').value || '');
+    const body = document.getElementById('tn-secret-body');
+    if (!raw.trim()) { body.innerHTML = '<div class="tn-mnc-badge-warn">Paste text, code, or an email draft to scan.</div>'; return; }
+    const hits = [];
+    SECRET_RULES.forEach(([label, re, sev]) => {
+      const m = raw.match(new RegExp(re.source, re.flags));
+      if (m && m.length) hits.push({ label, sev, count: m.length, sample: maskMatch(m[0]) });
+    });
+    await window.tnMncAudit('DLP_SECRET_SCAN', hits.length + ' pattern types matched', hits.some(h => h.sev === 'Critical') ? 'CRITICAL' : hits.length ? 'REVIEW' : 'CLEAN');
+    if (!hits.length) {
+      body.innerHTML = '<div class="tn-mnc-tile tn-mnc-badge-ok">Clean &mdash; no API keys, private keys, or common PII patterns detected.</div>';
+      return;
+    }
+    body.innerHTML = '<div class="tn-mnc-tile"><div style="font-weight:700;margin-bottom:8px;color:#fca5a5;">Detected ' + hits.length + ' sensitive pattern type(s) &mdash; review before sharing</div>' +
+      hits.map(h => '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid rgba(30,41,59,0.7);"><span><strong>' + esc(h.label) + '</strong> <span style="color:#94a3b8;font-size:11px;">(&times;' + h.count + ', e.g. <code>' + esc(h.sample) + '</code>)</span></span><span class="tn-sev-' + esc(h.sev) + '">' + esc(h.sev) + '</span></div>').join('') +
+      '</div>';
+  };
+  window.tnMncRedactSecrets = async function() {
+    let text = String(document.getElementById('tn-secret-input').value || '');
+    if (!text.trim()) return;
+    SECRET_RULES.forEach(([label, re]) => {
+      text = text.replace(new RegExp(re.source, re.flags), '[REDACTED_' + label.toUpperCase().replace(/[^A-Z0-9]+/g, '_') + ']');
+    });
+    try { await navigator.clipboard.writeText(text); document.getElementById('tn-secret-body').innerHTML = '<div class="tn-mnc-tile tn-mnc-badge-ok">Redacted version copied to clipboard. Original text was never uploaded.</div>'; }
+    catch (_) { document.getElementById('tn-secret-input').value = text; }
+  };
+
+  // --- Domain, SSL & DNS Expiry Tracker ---
+  const DOM_KEY = 'tn_domains_tracker_v1';
+  function loadDomains() {
+    try { const d = JSON.parse(localStorage.getItem(DOM_KEY) || '[]'); return Array.isArray(d) ? d : []; } catch (_) { return []; }
+  }
+  function saveDomains(list) { localStorage.setItem(DOM_KEY, JSON.stringify(list)); }
+  function daysUntil(dateStr) {
+    if (!dateStr) return null;
+    const ms = new Date(dateStr + 'T23:59:59').getTime() - Date.now();
+    return Math.ceil(ms / 86400000);
+  }
+  function expiryBadge(label, dateStr) {
+    const d = daysUntil(dateStr);
+    if (d === null) return '<span style="font-size:11px;color:#64748b;">' + esc(label) + ': Not set</span>';
+    const cls = d < 0 ? 'tn-mnc-badge-crit' : d <= 14 ? 'tn-mnc-badge-crit' : d <= 30 ? 'tn-mnc-badge-warn' : 'tn-mnc-badge-ok';
+    const txt = d < 0 ? 'EXPIRED ' + Math.abs(d) + 'd ago' : d + 'd left';
+    return '<span class="' + cls + '" style="font-size:11px;">' + esc(label) + ': ' + esc(dateStr) + ' (' + txt + ')</span>';
+  }
+  window.tnMncOpenDomains = function() {
+    window.tnMncCloseAll(); setActiveRail('domains');
+    document.getElementById('tn-domains-overlay').classList.add('open');
+    window.tnMncRenderDomains();
+  };
+  window.tnMncAddDomain = function() {
+    const domain = String(document.getElementById('tn-dom-name').value || '').trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+    const ssl = document.getElementById('tn-dom-ssl').value || '';
+    const ren = document.getElementById('tn-dom-ren').value || '';
+    const msg = document.getElementById('tn-dom-msg');
+    if (!domain || !domain.includes('.')) { msg.textContent = 'Enter a valid domain like threatnexa.in'; return; }
+    const list = loadDomains();
+    const existing = list.findIndex(x => x.domain === domain);
+    const entry = { domain, ssl, ren, addedAt: Date.now(), dnsScore: existing >= 0 ? list[existing].dnsScore : null };
+    if (existing >= 0) list[existing] = entry; else list.unshift(entry);
+    saveDomains(list);
+    document.getElementById('tn-dom-name').value = '';
+    msg.textContent = 'Saved ' + domain + '.';
+    window.tnMncAudit('DOMAIN_TRACK_ADD', domain, 'SAVED');
+    window.tnMncRenderDomains();
+  };
+  window.tnMncRemoveDomain = function(domain) {
+    saveDomains(loadDomains().filter(x => x.domain !== domain));
+    window.tnMncRenderDomains();
+  };
+  window.tnMncCheckTrackedDomainDns = async function(domain) {
+    try {
+      const [mx, txt, dmarc] = await Promise.all([dohQuery(domain, 'MX'), dohQuery(domain, 'TXT'), dohQuery('_dmarc.' + domain, 'TXT')]);
+      const score = (mx.length ? 30 : 0) + (txt.some(t => /^v=spf1/i.test(t)) ? 35 : 0) + (dmarc.some(t => /^v=dmarc1/i.test(t)) ? 35 : 0);
+      const list = loadDomains();
+      const idx = list.findIndex(x => x.domain === domain);
+      if (idx >= 0) { list[idx].dnsScore = score; list[idx].lastCheck = Date.now(); saveDomains(list); }
+      window.tnMncAudit('DOMAIN_DNS_CHECK', domain, 'SCORE_' + score);
+      window.tnMncRenderDomains();
+    } catch (_) {}
+  };
+  window.tnMncRenderDomains = function() {
+    const box = document.getElementById('tn-dom-list');
+    if (!box) return;
+    const list = loadDomains();
+    if (!list.length) {
+      box.innerHTML = '<div class="tn-mnc-tile" style="color:#94a3b8;font-size:12.5px;">No domains tracked yet. Add <strong>threatnexa.in</strong> or a client domain above to monitor SSL, renewals, and SPF/DMARC.</div>';
+      return;
+    }
+    box.innerHTML = list.map(item => {
+      const dnsBadge = item.dnsScore == null
+        ? '<span style="font-size:11px;color:#94a3b8;">DNS: Not checked</span>'
+        : '<span class="' + (item.dnsScore >= 90 ? 'tn-mnc-badge-ok' : 'tn-mnc-badge-warn') + '" style="font-size:11px;">Email Auth: ' + item.dnsScore + '/100</span>';
+      const minDays = [daysUntil(item.ssl), daysUntil(item.ren)].filter(x => x !== null);
+      const urgent = minDays.some(d => d <= 14);
+      return '<div class="tn-mnc-tile" style="display:flex;flex-direction:column;gap:8px;">' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+          '<strong style="font-size:14px;">' + esc(item.domain) + '</strong>' +
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+            '<button type="button" class="tn-btn-ghost" data-dom="' + esc(item.domain) + '" onclick="window.tnMncCheckTrackedDomainDns(this.dataset.dom)">Check DNS</button>' +
+            (urgent ? '<button type="button" class="tn-btn-primary" data-case-title="' + esc('Urgent Domain/SSL Renewal: ' + item.domain) + '" onclick="window.tnMncQuickCase(this.dataset.caseTitle,\'High\')">Renewal Case</button>' : '') +
+            '<button type="button" class="tn-btn-ghost" data-dom="' + esc(item.domain) + '" onclick="window.tnMncRemoveDomain(this.dataset.dom)">Remove</button>' +
+          '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;">' + expiryBadge('SSL', item.ssl) + expiryBadge('Renewal', item.ren) + dnsBadge + '</div>' +
+      '</div>';
+    }).join('');
+  };
+
+  // --- Owner "Am I Safe?" Plain-English Status Card ---
+  let lastSafetySummaryText = '';
+  window.tnMncOpenSafety = function() {
+    window.tnMncCloseAll(); setActiveRail('safety');
+    document.getElementById('tn-safety-overlay').classList.add('open');
+    window.tnMncRefreshSafety();
+  };
+  window.tnMncRefreshSafety = function() {
+    const body = document.getElementById('tn-safety-body');
+    if (!body) return;
+    const score = lastPosture && typeof lastPosture.score === 'number' ? lastPosture.score : 80;
+    const grade = (lastPosture && lastPosture.grade) || (score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 55 ? 'C' : 'D');
+    let incList = [];
+    try { incList = JSON.parse(localStorage.getItem('tn_mnc_incidents') || '[]'); } catch (_) {}
+    const openInc = incList.filter(i => i.status !== 'Resolved' && i.status !== 'Closed');
+    const critHigh = openInc.filter(i => i.severity === 'Critical' || i.severity === 'High');
+    const doms = loadDomains();
+    const expSoon = doms.filter(d => [daysUntil(d.ssl), daysUntil(d.ren)].some(x => x !== null && x <= 30));
+
+    const status = (critHigh.length > 0 || score < 60 || expSoon.some(d => [daysUntil(d.ssl), daysUntil(d.ren)].some(x => x !== null && x <= 7)))
+      ? ['NEEDS ATTENTION', '#f87171', 'rgba(239,68,68,0.12)', 'A few high-priority items need your team to review today.']
+      : (openInc.length > 0 || score < 85 || expSoon.length > 0)
+      ? ['MOSTLY PROTECTED', '#fbbf24', 'rgba(245,158,11,0.12)', 'Core protection is active, with minor follow-ups recommended.']
+      : ['ALL CLEAR & PROTECTED', '#34d399', 'rgba(16,185,129,0.12)', 'No urgent threats, strong laptop health, and domains look healthy.'];
+
+    const bullets = [];
+    bullets.push('Endpoint health is ' + score + '/100 (Grade ' + grade + ').');
+    bullets.push(critHigh.length ? critHigh.length + ' Critical/High incident case(s) need immediate review.' : openInc.length ? openInc.length + ' open low/medium incident case(s) are in queue.' : 'Zero open incident cases right now.');
+    bullets.push(doms.length ? (expSoon.length ? expSoon.length + ' tracked domain/SSL certificate(s) expire within 30 days.' : 'All ' + doms.length + ' tracked domain(s) are outside the 30-day renewal window.') : 'Add your company domain in Domain & SSL Tracker to watch renewals & spoofing.');
+    lastSafetySummaryText = 'ThreatNexa Owner Safety Check: ' + status[0] + '\n- ' + bullets.join('\n- ');
+
+    body.innerHTML =
+      '<div style="padding:18px;border-radius:14px;background:' + status[2] + ';border:1px solid ' + status[1] + '44;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;">' +
+        '<div><div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:' + status[1] + ';font-weight:700;">Current Business Safety Status</div><div style="font-size:26px;font-weight:800;color:#f8fafc;margin-top:2px;">' + status[0] + '</div><div style="font-size:13px;color:#cbd5e1;margin-top:4px;">' + esc(status[3]) + '</div></div>' +
+        '<div style="text-align:right;"><div style="font-size:11px;color:#94a3b8;">Laptop Score</div><div style="font-size:32px;font-weight:800;color:' + status[1] + ';">' + score + '</div></div>' +
+      '</div>' +
+      '<div class="tn-mnc-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px;">' +
+        '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Open Incidents</div><div style="font-size:22px;font-weight:800;">' + openInc.length + '</div><div style="font-size:11px;color:#fca5a5;">' + critHigh.length + ' Critical/High</div></div>' +
+        '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Tracked Domains</div><div style="font-size:22px;font-weight:800;">' + doms.length + '</div><div style="font-size:11px;color:#fbbf24;">' + expSoon.length + ' due &le;30d</div></div>' +
+        '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Catalog Services</div><div style="font-size:22px;font-weight:800;">19</div><div style="font-size:11px;color:#6ee7b7;">Enterprise Suite</div></div>' +
+      '</div>' +
+      '<div class="tn-mnc-tile" style="margin-top:12px;"><div style="font-weight:700;font-size:13px;margin-bottom:6px;">What This Means Today</div><ul style="margin:0 0 0 18px;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:#cbd5e1;">' + bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul></div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
+        '<button type="button" class="tn-btn-primary" onclick="window.tnMncExportReport()">Open Full Report</button>' +
+        '<button type="button" class="tn-btn-ghost" onclick="window.tnMncOpenPhish()">Check Suspicious Link</button>' +
+        '<button type="button" class="tn-btn-ghost" onclick="window.tnMncOpenDomains()">Manage Domains</button>' +
+        '<button type="button" class="tn-btn-ghost" onclick="window.tnMncOpenMeetings()">Start Team Meeting</button>' +
+      '</div>';
+  };
+  window.tnMncCopySafety = async function() {
+    if (!lastSafetySummaryText) window.tnMncRefreshSafety();
+    try { await navigator.clipboard.writeText(lastSafetySummaryText); if (typeof showToast === 'function') showToast('Owner summary copied!', 'success'); } catch (_) {}
+  };
+
   // --- Command Palette ---
   const COMMANDS = [
     { label: 'Incident Cases & SLA', desc: 'Triage, assign, and track security cases', run: () => window.tnMncOpenIncidents() },
@@ -8291,6 +8787,11 @@
     { label: 'Email & Domain Auth Guard', desc: 'Audit MX, SPF & DMARC spoofing protection live', run: () => window.tnMncOpenDnsGuard() },
     { label: 'Threat Intel & IOC Lookup', desc: 'Analyze IP, domain, URL, or SHA-256 hash', run: () => window.tnMncOpenIoc() },
     { label: 'Startup Persistence & Risk Audit', desc: 'Inspect Windows autostart items for suspicious commands', run: () => window.tnMncOpenStartup() },
+    { label: 'Employee Phishing Link Checker', desc: 'Score suspicious URLs, senders & emails locally and escalate', run: () => window.tnMncOpenPhish() },
+    { label: 'Offline Password Hygiene & Generator', desc: 'Check strength & generate strong passwords/passphrases offline', run: () => window.tnMncOpenPw() },
+    { label: 'Offline Secret & PII Leak Guard (DLP)', desc: 'Detect & redact leaked API keys, cards, PAN/Aadhaar, emails', run: () => window.tnMncOpenSecret() },
+    { label: 'Owner "Am I Safe?" Status Card', desc: 'Plain-English executive security snapshot for founders', run: () => window.tnMncOpenSafety() },
+    { label: 'Domain, SSL & DNS Expiry Tracker', desc: 'Track renewals, SSL cert expiry & live SPF/DMARC score', run: () => window.tnMncOpenDomains() },
   ];
   window.tnMncFilterCmd = function(q) {
     const list = document.getElementById('tn-cmd-list');
