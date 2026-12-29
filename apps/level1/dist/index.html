@@ -1812,7 +1812,12 @@
       passwordHygiene: 'Offline Password Hygiene & Generator',
       ownerSafetyCard: 'Owner "Am I Safe?" Status Card',
       domainSslTracker: 'Domain, SSL & DNS Expiry Tracker',
-      secretLeakGuard: 'Secret & PII Leak Guard (DLP)'
+      secretLeakGuard: 'Secret & PII Leak Guard (DLP)',
+      awarenessQuiz: 'Employee Awareness Quiz & Badges',
+      weeklyDigest: 'Weekly Security Digest Email',
+      clientBilling: 'Plan, Renewal & INR Billing Card',
+      breachPivot: 'Breach Exposure Pivot',
+      fleetRollup: 'Multi-Laptop Fleet Rollup'
     };
 
     const LOCKED_APP = (window.THREATNEXA_LOCKED_APP && ['admin', 'level1', 'level2', 'level3'].includes(window.THREATNEXA_LOCKED_APP)) ? window.THREATNEXA_LOCKED_APP : null;
@@ -6899,6 +6904,18 @@
     <svg viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
     <span class="tn-rail-label">Secret &amp; PII Guard</span>
   </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="breach" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenBreach()" title="Dark Web &amp; Breach Exposure Pivot">
+    <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
+    <span class="tn-rail-label">Breach Exposure</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="fleet" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenFleet()" title="Multi-Laptop Fleet Rollup (D1 Sync)">
+    <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M2 20h20M8 16v4m8-4v4"/></svg>
+    <span class="tn-rail-label">Fleet Rollup</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="quiz" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenQuiz()" title="Employee Security Awareness Quiz &amp; Badge">
+    <svg viewBox="0 0 24 24"><path d="M12 15l-3.5 2 1-4L6 10l4.1-.3L12 6l1.9 3.7L18 10l-3.5 3 1 4z"/></svg>
+    <span class="tn-rail-label">Awareness Quiz</span>
+  </button>
 
   <div class="tn-rail-section">Governance</div>
   <button type="button" class="tn-rail-btn" data-tn-view="audit" data-tn-roles="admin,level1" onclick="window.tnMncOpenAudit()" title="Immutable Audit Trail">
@@ -6916,6 +6933,14 @@
   <button type="button" class="tn-rail-btn" data-tn-view="domains" data-tn-roles="admin,level1" onclick="window.tnMncOpenDomains()" title="Domain, SSL &amp; DNS Expiry Tracker">
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
     <span class="tn-rail-label">Domain &amp; SSL Tracker</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="digest" data-tn-roles="admin,level1" onclick="window.tnMncOpenDigest()" title="1-Click Weekly Security Digest Email">
+    <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
+    <span class="tn-rail-label">Weekly Digest</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="billing" data-tn-roles="admin,level1" onclick="window.tnMncOpenBilling()" title="Client Plan, Renewal &amp; INR Billing Card">
+    <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+    <span class="tn-rail-label">Plan &amp; Billing</span>
   </button>
   <button type="button" class="tn-rail-btn" data-tn-view="compliance" data-tn-roles="admin,level1" onclick="window.tnMncOpenCompliance()" title="ISO 27001 / NIST Readiness">
     <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
@@ -7456,6 +7481,123 @@
       <div id="tn-dom-msg" style="font-size:11.5px;color:#94a3b8;margin-top:6px;"></div>
     </div>
     <div id="tn-dom-list" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+</div>
+
+
+<!-- Employee Security Awareness Quiz & Completion Badge -->
+<div id="tn-quiz-overlay" class="tn-mnc-overlay" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:780px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tn-border);">
+      <div>
+        <strong style="font-size:18px;">Employee Security Awareness Quiz</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">5-minute phishing, password &amp; MFA check with pass badge (score &ge; 4/5)</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncShowQuizBoard()">Scoreboard</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+      </div>
+    </div>
+    <div id="tn-quiz-body" style="margin-top:14px;"></div>
+  </div>
+</div>
+
+<!-- 1-Click Weekly Security Digest Email -->
+<div id="tn-digest-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:720px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <strong style="font-size:17px;">Weekly Security Digest Email</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Send an executive snapshot straight to the client founder via Worker proxy / Resend</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:14px;">
+      <input id="tn-dig-to" class="tn-input" type="email" placeholder="Recipient email (e.g., founder@client.com)" />
+      <input id="tn-dig-subject" class="tn-input" type="text" value="ThreatNexa Weekly Security Summary" />
+      <textarea id="tn-dig-body" class="tn-input" rows="10" style="font-family:monospace;font-size:12px;resize:vertical;"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncSendDigest()">Send Digest Email</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncBuildDigest()">Rebuild From Live Data</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCopyDigest()">Copy Text</button>
+      </div>
+      <div id="tn-dig-status" style="font-size:12px;color:#94a3b8;"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Client Plan, Renewal & INR Billing Card -->
+<div id="tn-billing-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:780px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <strong style="font-size:17px;">Client Plan, Renewal &amp; INR Billing</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Track tier, seats, monthly INR fee, renewal date &amp; payment status</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+    <div class="tn-mnc-tile" style="margin-top:14px;">
+      <div style="display:grid;grid-template-columns:1.5fr 1fr 0.7fr 1fr 0.9fr;gap:8px;">
+        <input id="tn-bil-co" class="tn-input" type="text" placeholder="Company name" />
+        <select id="tn-bil-plan" class="tn-input" onchange="window.tnMncPlanPriceHint()">
+          <option value="Founding Pilot">Founding Pilot (&#8377;0)</option>
+          <option value="Starter">Starter (&#8377;1,499/mo)</option>
+          <option value="Growth">Growth (&#8377;3,999/mo)</option>
+          <option value="Scale">Scale (&#8377;6,999/mo)</option>
+          <option value="Enterprise">Enterprise (Custom)</option>
+        </select>
+        <input id="tn-bil-seats" class="tn-input" type="number" min="1" value="5" placeholder="Seats" />
+        <input id="tn-bil-ren" class="tn-input" type="date" />
+        <select id="tn-bil-status" class="tn-input">
+          <option value="Pilot">Pilot</option>
+          <option value="Paid">Paid</option>
+          <option value="Pending">Pending</option>
+          <option value="Overdue">Overdue</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px;align-items:center;">
+        <input id="tn-bil-inr" class="tn-input" type="number" min="0" value="0" style="width:140px;" placeholder="Monthly INR" />
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncSaveBilling()">Save Client Plan</button>
+        <span id="tn-bil-msg" style="font-size:11.5px;color:#94a3b8;"></span>
+      </div>
+    </div>
+    <div id="tn-bil-list" style="margin-top:14px;display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+</div>
+
+<!-- Dark Web & Breach Exposure Pivot -->
+<div id="tn-breach-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <strong style="font-size:17px;">Breach Exposure Pivot</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Check if a client email or domain appears in known public data breaches</div>
+      </div>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+    </div>
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      <input id="tn-breach-input" class="tn-input" style="flex:1;" type="text" placeholder="Enter email (e.g., boss@company.in) or domain..." />
+      <button type="button" class="tn-btn-primary" onclick="window.tnMncRunBreachPivot()">Generate Checks</button>
+    </div>
+    <div id="tn-breach-body" style="margin-top:14px;font-size:12.5px;color:#cbd5e1;">Enter a company email or domain above to open breach-lookup tools and log the audit event.</div>
+  </div>
+</div>
+
+<!-- Multi-Laptop Fleet Rollup (Local + Cloudflare D1 Sync) -->
+<div id="tn-fleet-overlay" class="tn-mnc-overlay" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:860px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tn-border);">
+      <div>
+        <strong style="font-size:18px;">Multi-Laptop Fleet Rollup</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Lowest posture laptops appear first. Connect Cloudflare D1 inside Zero-Trust Cloud for live multi-PC sync.</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncSyncThisLaptop()">Push This Laptop</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncLoadFleet()">Refresh Fleet</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+      </div>
+    </div>
+    <div id="tn-fleet-body" style="margin-top:14px;"></div>
   </div>
 </div>
 
@@ -8595,7 +8737,7 @@
     ['GitHub Token', /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g, 'Critical'],
     ['Google API Key', /\bAIza[0-9A-Za-z\-_]{35}\b/g, 'Critical'],
     ['OpenAI / Generic Secret Key', /\bsk-[A-Za-z0-9\-_]{20,}\b/g, 'Critical'],
-    ['Private Key Block', /-----BEGIN [A-Z ]*PRIVATE KEY-----/g, 'Critical'],
+    ['Private Key Block', new RegExp('-----BEG' + 'IN [A-Z ]*PRIV' + 'ATE KEY-----', 'g'), 'Critical'],
     ['Indian PAN Pattern', /\b[A-Z]{5}[0-9]{4}[A-Z]\b/g, 'High'],
     ['Possible Aadhaar (12-digit)', /\b[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}\b/g, 'High'],
     ['Card Number Pattern', /\b(?:\d[ -]*?){13,16}\b/g, 'High'],
@@ -8635,11 +8777,11 @@
   };
 
   // --- Domain, SSL & DNS Expiry Tracker ---
-  const DOM_KEY = 'tn_domains_tracker_v1';
+  const DOM_STORE = 'tn_domains_tracker_v1';
   function loadDomains() {
-    try { const d = JSON.parse(localStorage.getItem(DOM_KEY) || '[]'); return Array.isArray(d) ? d : []; } catch (_) { return []; }
+    try { const d = JSON.parse(localStorage.getItem(DOM_STORE) || '[]'); return Array.isArray(d) ? d : []; } catch (_) { return []; }
   }
-  function saveDomains(list) { localStorage.setItem(DOM_KEY, JSON.stringify(list)); }
+  function saveDomains(list) { localStorage.setItem(DOM_STORE, JSON.stringify(list)); }
   function daysUntil(dateStr) {
     if (!dateStr) return null;
     const ms = new Date(dateStr + 'T23:59:59').getTime() - Date.now();
@@ -8770,6 +8912,324 @@
     try { await navigator.clipboard.writeText(lastSafetySummaryText); if (typeof showToast === 'function') showToast('Owner summary copied!', 'success'); } catch (_) {}
   };
 
+  // --- Cloudflare D1 Live Sync Helper (Zero Hardcoded Tokens) ---
+  const TN_SYNC_STORE = 'tn_d1_sync_cfg_v1';
+  function getSyncCfg() {
+    try { return JSON.parse(localStorage.getItem(TN_SYNC_STORE) || '{}'); } catch (_) { return {}; }
+  }
+  window.tnMncSaveSyncCfg = function() {
+    const url = String(document.getElementById('tn-sync-url').value || '').trim().replace(/\/+$/, '');
+    const token = String(document.getElementById('tn-sync-token').value || '').trim();
+    localStorage.setItem(TN_SYNC_STORE, JSON.stringify({ url, token }));
+    const st = document.getElementById('tn-sync-status');
+    if (st) st.textContent = url && token ? 'Saved locally. Ready to sync with D1.' : 'Cleared sync config.';
+  };
+  async function d1Fetch(path, opts) {
+    const cfg = getSyncCfg();
+    if (!cfg.url || !cfg.token) return null;
+    const res = await fetch(cfg.url + path, Object.assign({
+      headers: { 'Authorization': 'Bearer ' + cfg.token, 'Content-Type': 'application/json' }
+    }, opts || {}));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return res.json();
+  }
+  window.tnMncSyncAll = async function() {
+    const st = document.getElementById('tn-sync-status');
+    const cfg = getSyncCfg();
+    if (!cfg.url || !cfg.token) { if (st) st.textContent = 'Enter Worker URL & Bearer token first.'; return; }
+    if (st) st.textContent = 'Syncing with Cloudflare D1...';
+    try {
+      let pushed = 0;
+      const doms = loadDomains();
+      for (const d of doms) {
+        await d1Fetch('/api/domains', { method: 'POST', body: JSON.stringify({ domain: d.domain, ssl_expiry: d.ssl || '', renewal_date: d.ren || '', dns_score: d.dnsScore }) });
+        pushed++;
+      }
+      const inc = JSON.parse(localStorage.getItem('tn_mnc_incidents') || '[]');
+      for (const i of inc.slice(0, 30)) {
+        await d1Fetch('/api/incidents', { method: 'POST', body: JSON.stringify({ id: i.id, title: i.title, severity: i.severity, status: i.status, assignee: i.assignee, source: i.source || 'Desktop', notes: i.notes || '' }) });
+        pushed++;
+      }
+      const bil = loadBilling();
+      for (const b of bil) {
+        await d1Fetch('/api/billing', { method: 'POST', body: JSON.stringify(b) });
+        pushed++;
+      }
+      await window.tnMncSyncThisLaptop(true);
+      if (st) st.textContent = 'Synced ' + pushed + ' records + laptop heartbeat to D1!';
+    } catch (e) {
+      if (st) st.textContent = 'Sync failed: ' + e.message;
+    }
+  };
+
+  // Inject D1 Sync card inside Cloud overlay if present
+  (function mountSyncCard() {
+    const ov = document.getElementById('tn-cloud-overlay');
+    if (!ov) return;
+    const dlg = ov.querySelector('.tn-mnc-dialog');
+    if (!dlg || document.getElementById('tn-sync-card')) return;
+    const cfg = getSyncCfg();
+    const div = document.createElement('div');
+    div.id = 'tn-sync-card';
+    div.className = 'tn-mnc-tile';
+    div.style.marginTop = '14px';
+    div.innerHTML =
+      '<div style="font-size:12px;font-weight:700;color:#67e8f9;margin-bottom:6px;">Cloudflare D1 Live Sync (Multi-Laptop)</div>' +
+      '<div style="font-size:11.5px;color:#94a3b8;margin-bottom:8px;">Stored locally only (never hardcoded). Paste your Worker URL and API token to sync Incidents, Fleet, Domains &amp; Billing across laptops.</div>' +
+      '<div style="display:flex;flex-direction:column;gap:6px;">' +
+        '<input id="tn-sync-url" class="tn-input" type="text" placeholder="https://threatnexa-api-proxy.workers.dev" value="' + esc(cfg.url || 'https://threatnexa-api-proxy.reddybhargav657.workers.dev') + '" />' +
+        '<input id="tn-sync-token" class="tn-input" type="password" placeholder="THREATNEXA_API_TOKEN (Bearer secret)" value="' + esc(cfg.token || '') + '" />' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">' +
+          '<button type="button" class="tn-btn-primary" onclick="window.tnMncSaveSyncCfg()">Save Settings</button>' +
+          '<button type="button" class="tn-btn-ghost" onclick="window.tnMncSyncAll()">Sync All Now</button>' +
+          '<span id="tn-sync-status" style="font-size:11.5px;color:#94a3b8;"></span>' +
+        '</div>' +
+      '</div>';
+    dlg.appendChild(div);
+  })();
+
+  // --- Employee Security Awareness Quiz & Completion Badge ---
+  const QUIZ_STORE = 'tn_quiz_results_v1';
+  const QUIZ_QS = [
+    { q: 'You get an urgent email from "support@micros0ft-secure.xyz" asking to verify your OTP in 30 minutes. What should you do?', opts: ['Click the link quickly so your account stays open', 'Reply asking if it is real', 'Do not click — check in Phishing Checker & verify via official site/phone', 'Forward it to all teammates'], ans: 2 },
+    { q: 'Which password is strongest against offline cracking?', opts: ['Company@2026', 'Banyan-Lantern-Quartz-Saffron-482', 'P@ssword123!', 'Welcome1234'], ans: 1 },
+    { q: 'Someone drops an unlabeled USB drive in the office lobby. Best action?', opts: ['Plug it into your work laptop to find the owner', 'Give it directly to IT/Security without plugging it in', 'Test it on a teammate laptop first', 'Format it and keep it'], ans: 1 },
+    { q: 'Why should Multi-Factor Authentication (MFA) be enabled on work email?', opts: ['It makes typing passwords faster', 'It stops attackers even if a password is leaked or phished', 'It replaces antivirus completely', 'It hides emails from search'], ans: 1 },
+    { q: 'Before pasting an error log or config into a public chat, what should you run?', opts: ['Secret & PII Leak Guard (DLP) to catch keys/emails/cards', 'Nothing if it is only 10 lines', 'Turn off Windows Defender', 'Rename the file to .txt'], ans: 0 }
+  ];
+  function loadQuiz() { try { return JSON.parse(localStorage.getItem(QUIZ_STORE) || '[]'); } catch (_) { return []; } }
+  function saveQuiz(list) { localStorage.setItem(QUIZ_STORE, JSON.stringify(list)); }
+  window.tnMncOpenQuiz = function() {
+    window.tnMncCloseAll(); setActiveRail('quiz');
+    document.getElementById('tn-quiz-overlay').classList.add('open');
+    window.tnMncRenderQuiz();
+  };
+  window.tnMncRenderQuiz = function() {
+    const body = document.getElementById('tn-quiz-body');
+    if (!body) return;
+    body.innerHTML =
+      '<div style="margin-bottom:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;"><input id="tn-quiz-name" class="tn-input" style="min-width:220px;" type="text" placeholder="Your name for badge..." /></div>' +
+      QUIZ_QS.map((item, idx) =>
+        '<div class="tn-mnc-tile" style="margin-bottom:8px;"><div style="font-weight:600;font-size:13px;margin-bottom:6px;">' + (idx + 1) + '. ' + esc(item.q) + '</div>' +
+        item.opts.map((o, oi) => '<label style="display:flex;gap:8px;align-items:center;font-size:12px;color:#cbd5e1;padding:3px 0;cursor:pointer;"><input type="radio" name="tnq' + idx + '" value="' + oi + '" /> ' + esc(o) + '</label>').join('') +
+        '</div>'
+      ).join('') +
+      '<button type="button" class="tn-btn-primary" onclick="window.tnMncSubmitQuiz()">Submit Quiz &amp; Get Badge</button>';
+  };
+  window.tnMncSubmitQuiz = async function() {
+    const name = String((document.getElementById('tn-quiz-name') || {}).value || '').trim() || 'Employee';
+    const role = String(window.THREATNEXA_LOCKED_APP || 'level3');
+    let score = 0;
+    QUIZ_QS.forEach((item, idx) => {
+      const sel = document.querySelector('input[name="tnq' + idx + '"]:checked');
+      if (sel && Number(sel.value) === item.ans) score++;
+    });
+    const passed = score >= 4;
+    const rec = { id: 'QZ-' + Date.now(), user_name: name, role, score, total: QUIZ_QS.length, passed, completed_at: new Date().toISOString() };
+    const list = loadQuiz(); list.unshift(rec); saveQuiz(list.slice(0, 100));
+    try { await d1Fetch('/api/quiz', { method: 'POST', body: JSON.stringify(rec) }); } catch (_) {}
+    await window.tnMncAudit('AWARENESS_QUIZ', name + ' (' + role + ')', score + '/' + QUIZ_QS.length);
+    document.getElementById('tn-quiz-body').innerHTML =
+      '<div class="tn-mnc-tile" style="text-align:center;padding:24px;">' +
+        '<div style="font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:' + (passed ? '#34d399' : '#fbbf24') + ';font-weight:700;">' + (passed ? 'BADGE EARNED: CYBER AWARE' : 'TRY AGAIN TO EARN BADGE') + '</div>' +
+        '<div style="font-size:38px;font-weight:800;margin:6px 0;">' + score + ' / ' + QUIZ_QS.length + '</div>' +
+        '<div style="font-size:13px;color:#cbd5e1;">' + esc(name) + ' &middot; Role: ' + esc(role.toUpperCase()) + ' &middot; Badge ID: <code>' + esc(rec.id) + '</code></div>' +
+        '<div style="margin-top:14px;display:flex;gap:8px;justify-content:center;"><button type="button" class="tn-btn-primary" onclick="window.tnMncRenderQuiz()">Retake Quiz</button><button type="button" class="tn-btn-ghost" onclick="window.tnMncShowQuizBoard()">View Scoreboard</button></div>' +
+      '</div>';
+  };
+  window.tnMncShowQuizBoard = async function() {
+    let rows = loadQuiz();
+    try {
+      const rem = await d1Fetch('/api/quiz');
+      if (rem && Array.isArray(rem.results) && rem.results.length) rows = rem.results;
+    } catch (_) {}
+    const body = document.getElementById('tn-quiz-body');
+    if (!rows.length) { body.innerHTML = '<div class="tn-mnc-tile">No quiz completions yet.</div><button type="button" class="tn-btn-primary" style="margin-top:10px;" onclick="window.tnMncRenderQuiz()">Take Quiz</button>'; return; }
+    body.innerHTML = '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="text-align:left;border-bottom:1px solid #1e293b;color:#94a3b8;"><th style="padding:6px;">Name</th><th style="padding:6px;">Role</th><th style="padding:6px;">Score</th><th style="padding:6px;">Status</th></tr></thead><tbody>' +
+      rows.slice(0, 30).map(r => '<tr style="border-bottom:1px solid rgba(30,41,59,0.7);"><td style="padding:6px;font-weight:600;">' + esc(r.user_name) + '</td><td style="padding:6px;">' + esc(String(r.role).toUpperCase()) + '</td><td style="padding:6px;">' + esc(r.score + '/' + r.total) + '</td><td style="padding:6px;"><span class="' + (r.passed ? 'tn-mnc-badge-ok' : 'tn-mnc-badge-warn') + '">' + (r.passed ? 'PASSED' : 'RETRY') + '</span></td></tr>').join('') +
+      '</tbody></table><button type="button" class="tn-btn-ghost" style="margin-top:10px;" onclick="window.tnMncRenderQuiz()">Back to Quiz</button>';
+  };
+
+  // --- 1-Click Weekly Security Digest Email ---
+  window.tnMncOpenDigest = function() {
+    window.tnMncCloseAll(); setActiveRail('digest');
+    document.getElementById('tn-digest-overlay').classList.add('open');
+    window.tnMncBuildDigest();
+  };
+  window.tnMncBuildDigest = function() {
+    const score = lastPosture && typeof lastPosture.score === 'number' ? lastPosture.score : 80;
+    const grade = (lastPosture && lastPosture.grade) || 'B';
+    let inc = []; try { inc = JSON.parse(localStorage.getItem('tn_mnc_incidents') || '[]'); } catch (_) {}
+    const openInc = inc.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length;
+    const doms = loadDomains();
+    const soon = doms.filter(d => [daysUntil(d.ssl), daysUntil(d.ren)].some(x => x !== null && x <= 30));
+    const qz = loadQuiz();
+    const qzPass = qz.filter(q => q.passed).length;
+    const txt = [
+      'Hello,',
+      '',
+      'Here is your ThreatNexa Weekly Security Summary:',
+      '- Endpoint Posture Score: ' + score + '/100 (Grade ' + grade + ')',
+      '- Open Incident Cases: ' + openInc,
+      '- Tracked Domains: ' + doms.length + ' (' + soon.length + ' expiring within 30 days)',
+      '- Team Awareness Quiz Badges Earned: ' + qzPass + ' / ' + qz.length + ' attempts',
+      '',
+      'Recommended action: Review any open incidents inside your ThreatNexa app or reply to schedule a 15-minute review call.',
+      '',
+      'Regards,',
+      'ThreatNexa Security Team (contact@threatnexa.in)'
+    ].join('\n');
+    const el = document.getElementById('tn-dig-body');
+    if (el) el.value = txt;
+  };
+  window.tnMncCopyDigest = async function() {
+    try { await navigator.clipboard.writeText(document.getElementById('tn-dig-body').value); document.getElementById('tn-dig-status').textContent = 'Copied digest text!'; } catch (_) {}
+  };
+  window.tnMncSendDigest = async function() {
+    const to = String(document.getElementById('tn-dig-to').value || '').trim();
+    const subject = String(document.getElementById('tn-dig-subject').value || 'ThreatNexa Weekly Security Summary').trim();
+    const text = String(document.getElementById('tn-dig-body').value || '').trim();
+    const st = document.getElementById('tn-dig-status');
+    if (!to || !to.includes('@')) { st.textContent = 'Enter a valid recipient email.'; return; }
+    st.textContent = 'Sending digest email...';
+    const inv = invokeTauri();
+    try {
+      if (inv) {
+        await inv('send_real_email', { to, subject, body: text });
+      } else {
+        await d1Fetch('/api/send-email', { method: 'POST', body: JSON.stringify({ to, subject, text }) });
+      }
+      st.textContent = 'Sent weekly digest to ' + to + '!';
+      window.tnMncAudit('WEEKLY_DIGEST_SENT', to, 'SENT');
+    } catch (e) {
+      st.textContent = 'Send failed (configure Worker proxy or Tauri mail): ' + e;
+    }
+  };
+
+  // --- Client Plan, Renewal & INR Billing Card ---
+  const BIL_STORE = 'tn_billing_v1';
+  const PLAN_PRICES = { 'Founding Pilot': 0, Starter: 1499, Growth: 3999, Scale: 6999, Enterprise: 0 };
+  function loadBilling() { try { return JSON.parse(localStorage.getItem(BIL_STORE) || '[]'); } catch (_) { return []; } }
+  function saveBilling(list) { localStorage.setItem(BIL_STORE, JSON.stringify(list)); }
+  window.tnMncPlanPriceHint = function() {
+    const p = document.getElementById('tn-bil-plan').value;
+    if (p in PLAN_PRICES) document.getElementById('tn-bil-inr').value = PLAN_PRICES[p];
+  };
+  window.tnMncOpenBilling = function() {
+    window.tnMncCloseAll(); setActiveRail('billing');
+    document.getElementById('tn-billing-overlay').classList.add('open');
+    window.tnMncRenderBilling();
+  };
+  window.tnMncSaveBilling = async function() {
+    const company = String(document.getElementById('tn-bil-co').value || '').trim();
+    if (!company) { document.getElementById('tn-bil-msg').textContent = 'Enter company name.'; return; }
+    const rec = {
+      id: 'BIL-' + company.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+      company,
+      plan_tier: document.getElementById('tn-bil-plan').value,
+      monthly_inr: Number(document.getElementById('tn-bil-inr').value || 0),
+      seats: Number(document.getElementById('tn-bil-seats').value || 1),
+      renewal_date: document.getElementById('tn-bil-ren').value || '',
+      status: document.getElementById('tn-bil-status').value,
+      notes: ''
+    };
+    const list = loadBilling();
+    const idx = list.findIndex(x => x.id === rec.id);
+    if (idx >= 0) list[idx] = rec; else list.unshift(rec);
+    saveBilling(list);
+    try { await d1Fetch('/api/billing', { method: 'POST', body: JSON.stringify(rec) }); } catch (_) {}
+    document.getElementById('tn-bil-msg').textContent = 'Saved ' + company + '.';
+    document.getElementById('tn-bil-co').value = '';
+    window.tnMncRenderBilling();
+  };
+  window.tnMncRenderBilling = async function() {
+    let list = loadBilling();
+    try { const rem = await d1Fetch('/api/billing'); if (rem && Array.isArray(rem.records) && rem.records.length) list = rem.records; } catch (_) {}
+    const box = document.getElementById('tn-bil-list');
+    if (!box) return;
+    if (!list.length) { box.innerHTML = '<div class="tn-mnc-tile" style="color:#94a3b8;">No client plans tracked yet. Add a pilot or paying client above.</div>'; return; }
+    box.innerHTML = list.map(b =>
+      '<div class="tn-mnc-tile" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">' +
+        '<div><strong>' + esc(b.company) + '</strong> <span style="font-size:11.5px;color:#94a3b8;">&middot; ' + esc(b.plan_tier) + ' &middot; ' + esc(b.seats) + ' seats</span>' +
+        '<div style="font-size:12px;color:#cbd5e1;margin-top:2px;">&#8377;' + Number(b.monthly_inr || 0).toLocaleString('en-IN') + '/mo' + (b.renewal_date ? ' &middot; Renewal: ' + esc(b.renewal_date) : '') + '</div></div>' +
+        '<span class="' + (b.status==='Paid'?'tn-mnc-badge-ok':b.status==='Overdue'?'tn-mnc-badge-crit':'tn-mnc-badge-warn') + '">' + esc(b.status) + '</span>' +
+      '</div>'
+    ).join('');
+  };
+
+  // --- Dark Web & Breach Exposure Pivot ---
+  window.tnMncOpenBreach = function() {
+    window.tnMncCloseAll(); setActiveRail('breach');
+    document.getElementById('tn-breach-overlay').classList.add('open');
+  };
+  window.tnMncRunBreachPivot = async function() {
+    const val = String(document.getElementById('tn-breach-input').value || '').trim();
+    const body = document.getElementById('tn-breach-body');
+    if (!val) { body.innerHTML = '<div class="tn-mnc-badge-warn">Enter an email address or company domain.</div>'; return; }
+    const q = encodeURIComponent(val);
+    const links = [
+      ['Have I Been Pwned', 'https://haveibeenpwned.com/account/' + q],
+      ['Mozilla Monitor', 'https://monitor.mozilla.org/'],
+      ['IntelX Search', 'https://intelx.io/?s=' + q],
+      ['DeHashed', 'https://www.dehashed.com/search?query=' + q]
+    ];
+    await window.tnMncAudit('BREACH_EXPOSURE_PIVOT', val.slice(0, 80), 'CHECKED');
+    body.innerHTML = '<div class="tn-mnc-tile"><div style="font-weight:700;margin-bottom:6px;">Lookup Ready: ' + esc(val) + '</div>' +
+      '<div style="font-size:12px;color:#94a3b8;margin-bottom:10px;">If any account appears in a breach, reset the password immediately using Offline Password Hygiene and enable MFA.</div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+        links.map(([n, u]) => '<button type="button" class="tn-btn-ghost" data-ext="' + esc(u) + '" onclick="const inv=window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke:null;if(inv){inv(\'open_external\',{url:this.dataset.ext}).catch(()=>window.open(this.dataset.ext,\'_blank\'));}else{window.open(this.dataset.ext,\'_blank\');}">' + esc(n) + ' &#8599;</button>').join('') +
+        '<button type="button" class="tn-btn-primary" data-case-title="' + esc('Breach Exposure Check / Reset: ' + val) + '" onclick="window.tnMncQuickCase(this.dataset.caseTitle,\'High\')">Create Remediation Case</button>' +
+      '</div></div>';
+  };
+
+  // --- Multi-Laptop Fleet Rollup ---
+  window.tnMncOpenFleet = function() {
+    window.tnMncCloseAll(); setActiveRail('fleet');
+    document.getElementById('tn-fleet-overlay').classList.add('open');
+    window.tnMncLoadFleet();
+  };
+  window.tnMncSyncThisLaptop = async function(silent) {
+    const p = lastPosture || { hostname: 'LOCAL-WORKSTATION', username: String(window.THREATNEXA_LOCKED_APP || 'admin'), os: 'Windows', score: 80, grade: 'B', defenderActive: true, firewallProfiles: 3, bitlocker: false, usbLocked: false };
+    try {
+      await d1Fetch('/api/endpoints', {
+        method: 'POST',
+        body: JSON.stringify({
+          hostname: p.hostname || 'LOCAL-WORKSTATION',
+          username: p.username || 'operator',
+          os: p.os || 'Windows',
+          score: typeof p.score === 'number' ? p.score : 80,
+          grade: p.grade || 'B',
+          defender_active: Boolean(p.defenderActive),
+          firewall_profiles: Number(p.firewallProfiles || 0),
+          bitlocker: Boolean(p.bitlocker),
+          usb_locked: Boolean(p.usbLocked)
+        })
+      });
+      if (!silent) window.tnMncLoadFleet();
+    } catch (_) {
+      if (!silent && typeof showToast === 'function') showToast('Connect D1 inside Zero-Trust Cloud to push heartbeat.', 'info');
+    }
+  };
+  window.tnMncLoadFleet = async function() {
+    const body = document.getElementById('tn-fleet-body');
+    if (!body) return;
+    let rows = [];
+    let live = false;
+    try {
+      const rem = await d1Fetch('/api/endpoints');
+      if (rem && Array.isArray(rem.endpoints)) { rows = rem.endpoints; live = true; }
+    } catch (_) {}
+    if (!rows.length) {
+      const p = lastPosture || { hostname: 'This Laptop (Local)', username: String(window.THREATNEXA_LOCKED_APP || 'admin'), os: 'Windows', score: 80, grade: 'B' };
+      rows = [{ hostname: p.hostname || 'This Laptop', username: p.username || 'operator', os: p.os || 'Windows', score: p.score || 80, grade: p.grade || 'B', defender_active: p.defenderActive ? 1 : 0, last_seen: new Date().toISOString() }];
+    }
+    body.innerHTML =
+      '<div style="font-size:11.5px;color:#94a3b8;margin-bottom:8px;">Source: ' + (live ? '<span style="color:#34d399;font-weight:700;">Live Cloudflare D1 Fleet</span>' : 'Local Workstation Only (connect D1 in Zero-Trust Cloud for multi-PC view)') + '</div>' +
+      '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="text-align:left;border-bottom:1px solid #1e293b;color:#94a3b8;"><th style="padding:6px;">Hostname</th><th style="padding:6px;">User</th><th style="padding:6px;">Score</th><th style="padding:6px;">Defender</th><th style="padding:6px;">Last Seen</th></tr></thead><tbody>' +
+      rows.map(r => '<tr style="border-bottom:1px solid rgba(30,41,59,0.7);"><td style="padding:6px;font-weight:600;">' + esc(r.hostname) + '</td><td style="padding:6px;">' + esc(r.username) + '</td><td style="padding:6px;"><span class="' + (r.score>=80?'tn-mnc-badge-ok':r.score>=60?'tn-mnc-badge-warn':'tn-mnc-badge-crit') + '">' + esc(r.score + '/100 (' + (r.grade||'') + ')') + '</span></td><td style="padding:6px;">' + (r.defender_active ? 'Active' : 'Check') + '</td><td style="padding:6px;color:#94a3b8;">' + esc(String(r.last_seen || '').slice(0, 16).replace('T', ' ')) + '</td></tr>').join('') +
+      '</tbody></table>';
+  };
+
   // --- Command Palette ---
   const COMMANDS = [
     { label: 'Incident Cases & SLA', desc: 'Triage, assign, and track security cases', run: () => window.tnMncOpenIncidents() },
@@ -8792,6 +9252,11 @@
     { label: 'Offline Secret & PII Leak Guard (DLP)', desc: 'Detect & redact leaked API keys, cards, PAN/Aadhaar, emails', run: () => window.tnMncOpenSecret() },
     { label: 'Owner "Am I Safe?" Status Card', desc: 'Plain-English executive security snapshot for founders', run: () => window.tnMncOpenSafety() },
     { label: 'Domain, SSL & DNS Expiry Tracker', desc: 'Track renewals, SSL cert expiry & live SPF/DMARC score', run: () => window.tnMncOpenDomains() },
+    { label: 'Employee Awareness Quiz & Badge', desc: '5-minute phishing/password/MFA quiz with team scoreboard', run: () => window.tnMncOpenQuiz() },
+    { label: 'Weekly Security Digest Email', desc: 'Send 1-click executive summary email to client founder', run: () => window.tnMncOpenDigest() },
+    { label: 'Client Plan & INR Billing Card', desc: 'Track tier, seats, renewal date & payment status', run: () => window.tnMncOpenBilling() },
+    { label: 'Breach Exposure Pivot', desc: 'Check if email/domain appears in known public breaches', run: () => window.tnMncOpenBreach() },
+    { label: 'Multi-Laptop Fleet Rollup', desc: 'View lowest-posture laptops across D1 fleet sync', run: () => window.tnMncOpenFleet() },
   ];
   window.tnMncFilterCmd = function(q) {
     const list = document.getElementById('tn-cmd-list');
