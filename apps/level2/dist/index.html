@@ -470,7 +470,11 @@
     body.tn-has-portal-wp {
       background: transparent !important;
     }
-    body.tn-has-portal-wp > *:not(#tn-portal-wp-layer):not(#tn-mnc-rail):not(#tn-mnc-topbar):not(.tn-mnc-overlay):not(#side-chat-drawer):not(#side-chat-backdrop):not(#side-chat-toggle) {
+    /* Only elevate main document flow containers — NEVER override position: fixed on modals/overlays */
+    body.tn-has-portal-wp > header,
+    body.tn-has-portal-wp > main,
+    body.tn-has-portal-wp > #app,
+    body.tn-has-portal-wp > #app-shell {
       position: relative;
       z-index: 1;
     }
