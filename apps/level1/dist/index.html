@@ -509,6 +509,62 @@
     body.tn-has-portal-wp[data-theme="emerald"] #tn-rail-sticky-footer {
       background: rgba(2, 22, 18, 0.76) !important;
     }
+
+    /* === FIX: Make uploaded/preset Portal Wallpaper visible through body, main, header & glass cards === */
+    body.tn-has-portal-wp,
+    body.tn-has-portal-wp[data-theme="midnight"],
+    body.tn-has-portal-wp[data-theme="slate"],
+    body.tn-has-portal-wp[data-theme="emerald"],
+    body.tn-has-portal-wp[data-theme="contrast"],
+    body.tn-has-portal-wp main,
+    body.tn-has-portal-wp[data-theme="midnight"] main,
+    body.tn-has-portal-wp[data-theme="slate"] main,
+    body.tn-has-portal-wp[data-theme="emerald"] main,
+    body.tn-has-portal-wp[data-theme="contrast"] main,
+    body.tn-has-portal-wp #app,
+    body.tn-has-portal-wp #app-shell,
+    body.tn-has-portal-wp .min-h-screen {
+      background-color: transparent !important;
+      background-image: none !important;
+    }
+    body.tn-has-portal-wp header,
+    body.tn-has-portal-wp[data-theme="midnight"] header,
+    body.tn-has-portal-wp[data-theme="emerald"] header {
+      background-color: rgba(7, 13, 25, 0.70) !important;
+      backdrop-filter: blur(12px) !important;
+    }
+    body.tn-has-portal-wp[data-theme="slate"] header {
+      background-color: rgba(255, 255, 255, 0.76) !important;
+      backdrop-filter: blur(12px) !important;
+    }
+    body.tn-has-portal-wp[data-theme="midnight"] .bg-slate-900,
+    body.tn-has-portal-wp[data-theme="midnight"] .bg-slate-900\/90,
+    body.tn-has-portal-wp[data-theme="midnight"] .bg-slate-950,
+    body.tn-has-portal-wp[data-theme="midnight"] .bg-white {
+      background-color: rgba(15, 23, 42, 0.74) !important;
+      backdrop-filter: blur(10px) !important;
+    }
+    body.tn-has-portal-wp[data-theme="emerald"] .bg-slate-900,
+    body.tn-has-portal-wp[data-theme="emerald"] .bg-slate-950,
+    body.tn-has-portal-wp[data-theme="emerald"] .bg-white {
+      background-color: rgba(4, 24, 19, 0.74) !important;
+      backdrop-filter: blur(10px) !important;
+    }
+    body.tn-has-portal-wp[data-theme="slate"] .bg-white,
+    body.tn-has-portal-wp[data-theme="slate"] .bg-slate-50,
+    body.tn-has-portal-wp[data-theme="slate"] .bg-slate-100,
+    body.tn-has-portal-wp[data-theme="slate"] .bg-slate-900 {
+      background-color: rgba(255, 255, 255, 0.78) !important;
+      backdrop-filter: blur(10px) !important;
+    }
+    /* Ensure emerald & contrast also style main background cleanly without wallpaper */
+    body[data-theme="emerald"],
+    body[data-theme="emerald"] main { background-color: #021410 !important; color: #ecfdf5 !important; }
+    body[data-theme="contrast"],
+    body[data-theme="contrast"] main { background-color: #000000 !important; color: #ffffff !important; }
+    /* Keep wallpaper modal crisp above everything */
+    #tn-wallpaper-overlay { z-index: 10020 !important; }
+    #tn-portal-wp-layer { position: fixed !important; inset: 0 !important; z-index: 0 !important; pointer-events: none !important; }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col">
@@ -7996,18 +8052,37 @@
   };
 
   // --- Role-Based Sidebar Filtering & Personal Theme Persistence ---
+  function resolveActiveRole() {
+    const locked = window.THREATNEXA_LOCKED_APP;
+    if (locked && ['admin', 'level1', 'level2', 'level3'].includes(String(locked).toLowerCase())) {
+      return String(locked).toLowerCase();
+    }
+    const q = new URLSearchParams(window.location.search).get('app');
+    if (q && ['admin', 'level1', 'level2', 'level3'].includes(q.toLowerCase())) return q.toLowerCase();
+    const roleBadge = document.getElementById('tn-top-role');
+    const txt = roleBadge ? String(roleBadge.textContent || '').trim().toLowerCase() : '';
+    if (['admin', 'level1', 'level2', 'level3'].includes(txt)) return txt;
+    return 'admin';
+  }
   function applyRoleSidebar() {
-    const role = String(window.THREATNEXA_LOCKED_APP || 'admin').toLowerCase();
+    const role = resolveActiveRole();
+    const roleEl = document.getElementById('tn-top-role');
+    if (roleEl) roleEl.textContent = role.toUpperCase();
     document.querySelectorAll('#tn-mnc-rail [data-tn-roles]').forEach(btn => {
       const allowed = String(btn.getAttribute('data-tn-roles') || '').split(',').map(s => s.trim().toLowerCase());
-      btn.style.display = allowed.includes(role) ? '' : 'none';
+      if (allowed.includes(role)) {
+        btn.style.removeProperty('display');
+      } else {
+        btn.style.setProperty('display', 'none', 'important');
+      }
     });
-    // Hide section labels if all following buttons before next section are hidden
+    // Reset then hide section labels if all following buttons before next section are hidden
     const rail = document.getElementById('tn-mnc-rail');
     if (!rail) return;
     const kids = Array.from(rail.children);
     kids.forEach((el, i) => {
       if (!el.classList.contains('tn-rail-section')) return;
+      el.style.removeProperty('display');
       let anyVis = false;
       for (let j = i + 1; j < kids.length; j++) {
         if (kids[j].classList.contains('tn-rail-section') || kids[j].classList.contains('tn-rail-spacer')) break;
@@ -8016,11 +8091,15 @@
       if (!anyVis) el.style.setProperty('display', 'none', 'important');
     });
   }
+  window.tnMncApplyRoleSidebar = applyRoleSidebar;
   window.tnMncSetPersonalTheme = function(theme) {
     const valid = ['midnight', 'slate', 'emerald', 'contrast'].includes(theme) ? theme : 'midnight';
     const role = String(window.THREATNEXA_LOCKED_APP || 'admin').toLowerCase();
+    document.documentElement.setAttribute('data-theme', valid);
     document.body.setAttribute('data-theme', valid);
     localStorage.setItem('tn_personal_theme_' + role, valid);
+    try { localStorage.setItem('threatnexa_theme', valid); } catch (_) {}
+    if (typeof window.tnMncApplyPortalWp === 'function') window.tnMncApplyPortalWp();
     const sel = document.getElementById('tn-personal-theme');
     if (sel) sel.value = valid;
     // Keep existing header theme selector visually in sync if present
@@ -8031,6 +8110,8 @@
     });
   };
   applyRoleSidebar();
+  document.addEventListener('DOMContentLoaded', applyRoleSidebar);
+  setTimeout(applyRoleSidebar, 400);
   (function restoreRoleTheme(){
     const role = String(window.THREATNEXA_LOCKED_APP || 'admin').toLowerCase();
     const saved = localStorage.getItem('tn_personal_theme_' + role);
@@ -8606,6 +8687,7 @@
       const payload = { type: 'image', value: reader.result, dim };
       localStorage.setItem(portalWpSlot(), JSON.stringify(payload));
       window.tnMncApplyPortalWp();
+  document.addEventListener('DOMContentLoaded', () => { window.tnMncApplyPortalWp(); window.tnMncApplyChatWp(); });
       const syncChat = document.getElementById('tn-portal-wp-sync-chat');
       if (syncChat && syncChat.checked) {
         localStorage.setItem(wpKey(), JSON.stringify(payload));
