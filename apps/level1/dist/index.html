@@ -8640,6 +8640,20 @@
       const dim = Number((document.getElementById('tn-chat-wp-dim') || {}).value || 62);
       localStorage.setItem(wpKey(), JSON.stringify({ type: 'image', value: reader.result, dim }));
       window.tnMncApplyChatWp();
+      window.tnMncAudit('CHAT_WALLPAPER_SET', file.name, 'CUSTOM_IMAGE');
+    };
+    reader.readAsDataURL(file);
+  };
+  window.tnMncSetChatGradient = function(grad) {
+    localStorage.setItem(wpKey(), JSON.stringify({ type: 'gradient', value: grad, dim: 62 }));
+    window.tnMncApplyChatWp();
+    window.tnMncAudit('CHAT_WALLPAPER_SET', 'Preset', 'GRADIENT');
+  };
+  window.tnMncResetChatWp = function() {
+    localStorage.removeItem(wpKey());
+    window.tnMncApplyChatWp();
+  };
+  window.tnMncApplyChatWp();
 
   // --- Full-Portal Custom Wallpaper Studio (Saved per Role) ---
   function portalWpSlot() { return 'tn_portal_wp_' + String(window.THREATNEXA_LOCKED_APP || 'admin').toLowerCase(); }
@@ -8763,20 +8777,8 @@
   };
   window.tnMncApplyPortalWp();
 
-      window.tnMncAudit('CHAT_WALLPAPER_SET', file.name, 'CUSTOM_IMAGE');
-    };
-    reader.readAsDataURL(file);
-  };
-  window.tnMncSetChatGradient = function(grad) {
-    localStorage.setItem(wpKey(), JSON.stringify({ type: 'gradient', value: grad, dim: 62 }));
-    window.tnMncApplyChatWp();
-    window.tnMncAudit('CHAT_WALLPAPER_SET', 'Preset', 'GRADIENT');
-  };
-  window.tnMncResetChatWp = function() {
-    localStorage.removeItem(wpKey());
-    window.tnMncApplyChatWp();
-  };
-  window.tnMncApplyChatWp();
+  document.addEventListener('DOMContentLoaded', () => { window.tnMncApplyPortalWp(); window.tnMncApplyChatWp(); });
+
 
   // --- Email & Domain Auth Guard (Cloudflare DNS-over-HTTPS) ---
   window.tnMncOpenDnsGuard = function() {
