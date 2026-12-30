@@ -200,7 +200,7 @@
       position: fixed; left: 0; top: 0; bottom: 0; width: var(--tn-rail-w);
       background: #070d19; border-right: 1px solid var(--tn-border);
       z-index: 9985; display: flex; flex-direction: column; padding: 10px 8px; gap: 4px;
-      font-family: 'Inter', -apple-system, sans-serif; transition: width 0.18s ease; overflow: hidden;
+      font-family: 'Inter', -apple-system, sans-serif; transition: width 0.18s ease; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: rgba(100,116,139,0.45) transparent;
     }
     body.tn-rail-expanded #tn-mnc-rail { width: var(--tn-rail-w-exp); }
     .tn-rail-brand {
@@ -218,7 +218,7 @@
     }
     body.tn-rail-expanded .tn-rail-section { display: block; }
     .tn-rail-btn {
-      display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 10px;
+      display: flex; align-items: center; gap: 11px; width: 100%; padding: 6.5px 10px;
       border-radius: 8px; border: 1px solid transparent; background: transparent;
       color: #94a3b8; font-size: 12.5px; font-weight: 500; cursor: pointer;
       white-space: nowrap; text-align: left; transition: all 0.14s ease;
@@ -473,6 +473,41 @@
     body.tn-has-portal-wp > *:not(#tn-portal-wp-layer):not(#tn-mnc-rail):not(#tn-mnc-topbar):not(.tn-mnc-overlay):not(#side-chat-drawer):not(#side-chat-backdrop):not(#side-chat-toggle) {
       position: relative;
       z-index: 1;
+    }
+
+    #tn-mnc-rail::-webkit-scrollbar { width: 5px; }
+    #tn-mnc-rail::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.4); border-radius: 999px; }
+    #tn-rail-sticky-footer {
+      position: sticky; bottom: -10px; z-index: 3; margin: auto -8px -10px -8px;
+      padding: 8px 8px 10px 8px; border-top: 1px solid var(--tn-border);
+      background: rgba(7, 13, 25, 0.96); backdrop-filter: blur(10px);
+      display: flex; flex-direction: column; gap: 4px;
+    }
+    body[data-theme="slate"] #tn-rail-sticky-footer {
+      background: rgba(248, 250, 252, 0.96); border-top-color: #cbd5e1;
+    }
+    body[data-theme="emerald"] #tn-rail-sticky-footer {
+      background: rgba(2, 22, 18, 0.96); border-top-color: rgba(16, 185, 129, 0.25);
+    }
+    body[data-theme="contrast"] #tn-rail-sticky-footer {
+      background: #000000; border-top-color: #f8fafc;
+    }
+    body.tn-has-portal-wp #tn-mnc-rail,
+    body.tn-has-portal-wp #tn-mnc-topbar {
+      background: rgba(7, 13, 25, 0.72) !important; backdrop-filter: blur(12px) !important;
+    }
+    body.tn-has-portal-wp #tn-rail-sticky-footer {
+      background: rgba(7, 13, 25, 0.80) !important;
+    }
+    body.tn-has-portal-wp[data-theme="slate"] #tn-mnc-rail,
+    body.tn-has-portal-wp[data-theme="slate"] #tn-mnc-topbar,
+    body.tn-has-portal-wp[data-theme="slate"] #tn-rail-sticky-footer {
+      background: rgba(248, 250, 252, 0.78) !important;
+    }
+    body.tn-has-portal-wp[data-theme="emerald"] #tn-mnc-rail,
+    body.tn-has-portal-wp[data-theme="emerald"] #tn-mnc-topbar,
+    body.tn-has-portal-wp[data-theme="emerald"] #tn-rail-sticky-footer {
+      background: rgba(2, 22, 18, 0.76) !important;
     }
   </style>
 </head>
@@ -6971,22 +7006,24 @@
   </button>
 
   <div class="tn-rail-spacer"></div>
-  <button type="button" class="tn-rail-btn" data-tn-view="wallpaper" onclick="window.tnMncOpenWallpaper()" title="Customize entire portal theme &amp; wallpaper">
-    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
-    <span class="tn-rail-label">Portal Wallpaper</span>
-  </button>
-  <div class="tn-rail-label" style="padding:4px 8px 6px 8px;">
-    <select id="tn-personal-theme" class="tn-input" style="width:100%;font-size:11px;padding:5px 7px;" onchange="window.tnMncSetPersonalTheme(this.value)" title="Your personal theme (saved per role)">
-      <option value="midnight">Theme: Midnight SOC</option>
-      <option value="slate">Theme: Clean Light</option>
-      <option value="emerald">Theme: Cyber Emerald</option>
-      <option value="contrast">Theme: High Contrast</option>
-    </select>
+  <div id="tn-rail-sticky-footer">
+    <button type="button" class="tn-rail-btn" data-tn-view="wallpaper" onclick="window.tnMncOpenWallpaper()" title="Customize entire portal theme &amp; wallpaper (Light / Dark / Upload Image)">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg>
+      <span class="tn-rail-label">Theme &amp; Wallpaper</span>
+    </button>
+    <div class="tn-rail-label" style="padding:2px 4px 2px 4px;">
+      <select id="tn-personal-theme" class="tn-input" style="width:100%;font-size:11px;padding:5px 7px;" onchange="window.tnMncSetPersonalTheme(this.value);if(typeof window.tnMncApplyPortalWp==='function')window.tnMncApplyPortalWp();" title="Your personal theme (saved per role)">
+        <option value="midnight">Dark: Midnight SOC</option>
+        <option value="slate">Light: Clean Light</option>
+        <option value="emerald">Dark: Cyber Emerald</option>
+        <option value="contrast">High Contrast</option>
+      </select>
+    </div>
+    <button type="button" class="tn-rail-btn" onclick="window.tnMncToggleRail()" title="Expand / Collapse Sidebar">
+      <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
+      <span id="tn-rail-toggle-label" class="tn-rail-label">Collapse Sidebar</span>
+    </button>
   </div>
-  <button type="button" class="tn-rail-btn" onclick="window.tnMncToggleRail()" title="Expand / Collapse Sidebar">
-    <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/></svg>
-    <span id="tn-rail-toggle-label" class="tn-rail-label">Collapse Sidebar</span>
-  </button>
 </aside>
 
 <div id="tn-mnc-topbar" role="banner">
