@@ -317,6 +317,32 @@ export default {
       }
     }
 
+
+    // 9. Cross-Laptop Client Directory Sync (state.clients)
+    if (url.pathname === "/api/state") {
+      if (request.method === "GET") {
+        const row = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'clients'").first();
+        return respond(200, {
+          clients: row ? JSON.parse(row.payload || "[]") : [],
+          updated_at: row ? row.updated_at : null,
+          requestId,
+        });
+      }
+      if (request.method === "POST") {
+        let body;
+        try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+        if (!Array.isArray(body.clients)) return respond(400, { error: "clients array required", requestId });
+        const now = new Date().toISOString();
+        const serialized = JSON.stringify(body.clients);
+        if (serialized.length > 900000) return respond(413, { error: "State payload too large", requestId });
+        await env.DB.prepare(
+          `INSERT INTO app_state (id, payload, updated_at) VALUES ('clients', ?, ?)
+           ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+        ).bind(serialized, now).run();
+        return respond(200, { status: "synced", count: body.clients.length, updated_at: now, requestId });
+      }
+    }
+
     return respond(404, { error: "Not found", requestId });
   },
 };
