@@ -569,6 +569,25 @@
     /* Keep wallpaper modal crisp above everything */
     #tn-wallpaper-overlay { z-index: 10020 !important; }
     #tn-portal-wp-layer { position: fixed !important; inset: 0 !important; z-index: 0 !important; pointer-events: none !important; }
+
+    /* Hide entire workspace sidebar, topbar, and chat drawer while on login screen */
+    body.tn-logged-out #tn-mnc-rail,
+    body.tn-logged-out #tn-mnc-topbar,
+    body.tn-logged-out #side-chat-toggle,
+    body.tn-logged-out #side-chat-drawer,
+    body.tn-logged-out #side-chat-backdrop {
+      display: none !important;
+    }
+    body.tn-logged-out {
+      padding-left: 0 !important;
+      padding-top: 0 !important;
+    }
+    body.tn-logged-out > header,
+    body.tn-logged-out header.sticky {
+      left: 0 !important;
+      top: 0 !important;
+      width: 100% !important;
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col">
@@ -7773,6 +7792,49 @@
 
   // Mount layout cleanly once DOM is ready
   document.body.classList.add('tn-rail-mounted');
+
+  // --- Auth-Gate Sidebar, Topbar & Chat (Hidden on Login Screens) ---
+  let lastLoggedOut = null;
+  function isLoginScreenVisible() {
+    const loginIds = ['login-admin', 'login-level1', 'login-level2', 'login-level3'];
+    return loginIds.some(id => {
+      const el = document.getElementById(id);
+      if (!el) return false;
+      if (el.classList.contains('hidden')) return false;
+      const st = window.getComputedStyle(el);
+      if (st.display === 'none' || st.visibility === 'hidden') return false;
+      // Check no ancestor is hidden
+      let p = el.parentElement;
+      while (p && p !== document.body) {
+        if (p.classList.contains('hidden') || window.getComputedStyle(p).display === 'none') return false;
+        p = p.parentElement;
+      }
+      return true;
+    });
+  }
+  function syncAuthChrome() {
+    const loggedOut = isLoginScreenVisible();
+    document.body.classList.toggle('tn-logged-out', loggedOut);
+    if (loggedOut && lastLoggedOut !== true) {
+      document.querySelectorAll('.tn-mnc-overlay.open').forEach(o => o.classList.remove('open'));
+      if (typeof closeSideChatDrawer === 'function') closeSideChatDrawer();
+    } else if (!loggedOut && lastLoggedOut === true) {
+      if (typeof window.tnMncApplyRoleSidebar === 'function') window.tnMncApplyRoleSidebar();
+    }
+    lastLoggedOut = loggedOut;
+  }
+  window.tnMncSyncAuthChrome = syncAuthChrome;
+  syncAuthChrome();
+  document.addEventListener('DOMContentLoaded', () => {
+    syncAuthChrome();
+    const obs = new MutationObserver(syncAuthChrome);
+    ['login-admin', 'login-level1', 'login-level2', 'login-level3'].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) obs.observe(el, { attributes: true, attributeFilter: ['class', 'style'] });
+      if (el && el.parentElement) obs.observe(el.parentElement, { attributes: true, attributeFilter: ['class', 'style'] });
+    });
+    setInterval(syncAuthChrome, 350);
+  });
   if (window.innerWidth >= 1024) document.body.classList.add('tn-rail-expanded');
   const roleEl = document.getElementById('tn-top-role');
   if (roleEl) roleEl.textContent = String(window.THREATNEXA_LOCKED_APP || 'admin').toUpperCase();
