@@ -1,0 +1,10 @@
+C:\Users\reddy\Downloads\threatnexa-soc24-push\apps\level3\src-tauri\target\release\build\webview2-com/fb7901c071ec34d6\out\webview2_com-fb7901c071ec34d6.d: C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\lib.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\callback.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\options.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\pwstr.rs
+
+C:\Users\reddy\Downloads\threatnexa-soc24-push\apps\level3\src-tauri\target\release\build\webview2-com/fb7901c071ec34d6\out\libwebview2_com-fb7901c071ec34d6.rlib: C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\lib.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\callback.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\options.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\pwstr.rs
+
+C:\Users\reddy\Downloads\threatnexa-soc24-push\apps\level3\src-tauri\target\release\build\webview2-com/fb7901c071ec34d6\out\libwebview2_com-fb7901c071ec34d6.rmeta: C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\lib.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\callback.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\options.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\pwstr.rs
+
+C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\lib.rs:
+C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\callback.rs:
+C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\options.rs:
+C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-0.39.1\src\pwstr.rs:

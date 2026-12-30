@@ -13,6 +13,10 @@ on:
         default: false
         type: boolean
 
+concurrency:
+  group: build-installers-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
   security-events: write

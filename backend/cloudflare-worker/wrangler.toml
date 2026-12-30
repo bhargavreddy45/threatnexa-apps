@@ -1,12 +1,11 @@
 name = "threatnexa-api-proxy"
 main = "worker.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2024-11-01"
 
 [vars]
 FROM_ADDRESS = "ThreatNexa Security <contact@threatnexa.in>"
 
-# Uncomment after running: wrangler d1 create threatnexa-db
-# [[d1_databases]]
-# binding = "DB"
-# database_name = "threatnexa-db"
-# database_id = "PASTE_DATABASE_ID_HERE"
+[[d1_databases]]
+binding = "DB"
+database_name = "threatnexa-db"
+database_id = "e9d47eab-fed0-4d25-a327-032605889f6e"

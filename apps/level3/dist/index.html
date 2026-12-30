@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <script>window.THREATNEXA_LOCKED_APP = "level3";</script>
+<script>window.THREATNEXA_LOCKED_APP = "level3";</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ThreatNexa Enterprise — Admin Portal &amp; 3-Level Client Suite</title>
@@ -2720,17 +2720,10 @@
         renderAll();
       };
       document.getElementById('email-dispatch-modal').classList.remove('hidden');
-      const _cfg = (state.smtpConfig && state.smtpConfig.pass) ? state.smtpConfig : { host: 'smtp.gmail.com', port: 587, user: 'contact@threatnexa.in', pass: 'ykbllxfqjkzbnrug' };
-      if (_cfg.user && _cfg.pass && email && window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
-        window.__TAURI__.core.invoke('send_real_email', {
-          toEmail: email,
-          subject: `ThreatNexa ${roleLabel} Login Credentials`,
-          body: `Hello ${name},\n\nYour ThreatNexa ${roleLabel} account is ready.\nLogin Email: ${email}\nTemporary Password: ${tempPassword}\n\nSent by ${senderLabel} (${_cfg.user}).`,
-          smtpHost: _cfg.host || 'smtp.gmail.com',
-          smtpPort: Number(_cfg.port || 587),
-          smtpUser: _cfg.user,
-          smtpPass: _cfg.pass
-        }).then(() => {
+      const _dispSubj = `ThreatNexa ${roleLabel} Login Credentials`;
+      const _dispBody = `Hello ${name},\n\nYour ThreatNexa ${roleLabel} account is ready.\nLogin Email: ${email}\nTemporary Password: ${tempPassword}\n\nSent by ${senderLabel} (contact@threatnexa.in).`;
+      if (email && typeof window.tnMncSendEmailSmart === 'function') {
+        window.tnMncSendEmailSmart(email, _dispSubj, _dispBody).then(() => {
           showToast(`Credentials emailed automatically to ${email}!`, 'success');
         }).catch((err) => {
           showToast(`Auto-email error: ${err}`, 'warning');
@@ -5931,6 +5924,7 @@
     document.getElementById('form-login-level1').addEventListener('submit', async (e) => {
       e.preventDefault();
       await loadSharedState(false);
+      if (typeof window.tnMncPullClientsCloud === 'function') await window.tnMncPullClientsCloud(true);
       const email = document.getElementById('l1-login-email').value.trim();
       const pass = document.getElementById('l1-login-pass').value.trim();
       let client = state.clients.find(c => (c.bossEmail || '').toLowerCase() === email.toLowerCase());
@@ -5972,6 +5966,7 @@
       document.getElementById('l1-new-own-pass').value = '';
       addAudit(`Level 1 Boss reset temporary password to personal password.`, 'level1');
       saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       showToast('Personal Boss password updated!', 'success');
       renderAll();
     });
@@ -5980,6 +5975,7 @@
     document.getElementById('form-login-level2').addEventListener('submit', async (e) => {
       e.preventDefault();
       await loadSharedState(false);
+      if (typeof window.tnMncPullClientsCloud === 'function') await window.tnMncPullClientsCloud(true);
       const email = document.getElementById('l2-login-email').value.trim();
       const pass = document.getElementById('l2-login-pass').value.trim();
       if (isAccountSuspended(email)) {
@@ -6028,6 +6024,7 @@
     document.getElementById('form-login-level3').addEventListener('submit', async (e) => {
       e.preventDefault();
       await loadSharedState(false);
+      if (typeof window.tnMncPullClientsCloud === 'function') await window.tnMncPullClientsCloud(true);
       const email = document.getElementById('l3-login-email').value.trim();
       const pass = document.getElementById('l3-login-pass').value.trim();
       if (isAccountSuspended(email)) {
@@ -6328,6 +6325,7 @@
       addAudit(`Level 1 Boss appointed ${name} (${roleLabel}) & generated credentials.`, 'level1');
       saveSharedState();
       scanEmailForPhishingAndSpam(email, roleLabel, client.name, true);
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       openEmailDispatchModal(name, email, roleLabel, tempPass, 'Level 1 Boss');
       renderAll();
     });
@@ -6347,6 +6345,7 @@
       addAudit(`Level 2 Team Lead appointed ${name} (Level 3) in ${state.selectedDept}.`, 'level2');
       saveSharedState();
       scanEmailForPhishingAndSpam(email, 'Level 3 Employee', client.name, true);
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       openEmailDispatchModal(name, email, 'Level 3 Employee', tempPass, 'Level 2 Team Lead');
       renderAll();
     });
@@ -7923,12 +7922,16 @@
     await window.tnMncAudit('EXPORT_AUDIT_CSV', logs.length + ' rows', 'OK');
   };
 
-  // --- Incident Cases & SLA ---
+  // --- Incident Cases & SLA (scoped per client/laptop) ---
+  function incScopeKey() {
+    const cid = (typeof state !== 'undefined' && state.selectedClientId) ? String(state.selectedClientId) : 'local';
+    return 'tn_mnc_incidents_v1_' + cid.replace(/[^a-zA-Z0-9_-]/g, '');
+  }
   function loadIncidents() {
-    try { return JSON.parse(localStorage.getItem('tn_mnc_incidents_v1') || '[]'); } catch (_) { return []; }
+    try { return JSON.parse(localStorage.getItem(incScopeKey()) || '[]'); } catch (_) { return []; }
   }
   function saveIncidents(list) {
-    localStorage.setItem('tn_mnc_incidents_v1', JSON.stringify(list));
+    localStorage.setItem(incScopeKey(), JSON.stringify(list));
   }
   window.tnMncCreateIncident = async function() {
     const titleEl = document.getElementById('tn-inc-title');
@@ -9353,7 +9356,7 @@
     const score = lastPosture && typeof lastPosture.score === 'number' ? lastPosture.score : 80;
     const grade = (lastPosture && lastPosture.grade) || (score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 55 ? 'C' : 'D');
     let incList = [];
-    try { incList = JSON.parse(localStorage.getItem('tn_mnc_incidents') || '[]'); } catch (_) {}
+    try { incList = JSON.parse(localStorage.getItem('tn_mnc_incidents_v1') || '[]'); } catch (_) {}
     const openInc = incList.filter(i => i.status !== 'Resolved' && i.status !== 'Closed');
     const critHigh = openInc.filter(i => i.severity === 'Critical' || i.severity === 'High');
     const doms = loadDomains();
@@ -9427,7 +9430,7 @@
         await d1Fetch('/api/domains', { method: 'POST', body: JSON.stringify({ domain: d.domain, ssl_expiry: d.ssl || '', renewal_date: d.ren || '', dns_score: d.dnsScore }) });
         pushed++;
       }
-      const inc = JSON.parse(localStorage.getItem('tn_mnc_incidents') || '[]');
+      const inc = (typeof loadIncidents === 'function') ? loadIncidents() : [];
       for (const i of inc.slice(0, 30)) {
         await d1Fetch('/api/incidents', { method: 'POST', body: JSON.stringify({ id: i.id, title: i.title, severity: i.severity, status: i.status, assignee: i.assignee, source: i.source || 'Desktop', notes: i.notes || '' }) });
         pushed++;
@@ -9437,8 +9440,8 @@
         await d1Fetch('/api/billing', { method: 'POST', body: JSON.stringify(b) });
         pushed++;
       }
-      if (typeof state !== 'undefined' && Array.isArray(state.clients) && state.clients.length) {
-        await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients }) });
+      if (typeof state !== 'undefined' && (Array.isArray(state.clients) && state.clients.length || Array.isArray(state.staff) && state.staff.length)) {
+        await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [] }) });
         pushed++;
       }
       await window.tnMncSyncThisLaptop(true);
@@ -9483,7 +9486,7 @@
   window.tnMncBuildDigest = function() {
     const score = lastPosture && typeof lastPosture.score === 'number' ? lastPosture.score : 80;
     const grade = (lastPosture && lastPosture.grade) || 'B';
-    let inc = []; try { inc = JSON.parse(localStorage.getItem('tn_mnc_incidents') || '[]'); } catch (_) {}
+    let inc = []; try { inc = JSON.parse(localStorage.getItem('tn_mnc_incidents_v1') || '[]'); } catch (_) {}
     const openInc = inc.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length;
     const doms = loadDomains();
     const soon = doms.filter(d => [daysUntil(d.ssl), daysUntil(d.ren)].some(x => x !== null && x <= 30));
@@ -9513,13 +9516,8 @@
     const st = document.getElementById('tn-dig-status');
     if (!to || !to.includes('@')) { st.textContent = 'Enter a valid recipient email.'; return; }
     st.textContent = 'Sending digest email...';
-    const inv = invokeTauri();
     try {
-      if (inv) {
-        await inv('send_real_email', { to, subject, body: text });
-      } else {
-        await d1Fetch('/api/send-email', { method: 'POST', body: JSON.stringify({ to, subject, text }) });
-      }
+      await window.tnMncSendEmailSmart(to, subject, text);
       st.textContent = 'Sent weekly digest to ' + to + '!';
       window.tnMncAudit('WEEKLY_DIGEST_SENT', to, 'SENT');
     } catch (e) {
@@ -9652,22 +9650,47 @@
   };
 
 
-  // --- Cross-Laptop Client Directory Sync (/api/state) ---
+  // --- Smart Email via Cloudflare Worker Proxy (fallback when local build has no embedded keys) ---
+  window.tnMncSendEmailSmart = async function(to, subject, text) {
+    const cfg = getSyncCfg();
+    if (cfg && cfg.url && cfg.token) {
+      await d1Fetch('/api/send-email', { method: 'POST', body: JSON.stringify({ to, subject, text }) });
+      return 'worker';
+    }
+    const inv = invokeTauri();
+    if (inv) {
+      await inv('send_real_email', { toEmail: to, subject, body: text });
+      return 'tauri';
+    }
+    throw new Error('Configure Cloud Sync (Worker URL + Token) to send emails automatically.');
+  };
+
+  // --- Cross-Laptop Client & Staff Directory Sync (/api/state) ---
   window.tnMncPushClientsCloud = async function() {
     try {
-      if (typeof state === 'undefined' || !Array.isArray(state.clients)) return;
-      await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients }) });
+      const cfg = getSyncCfg();
+      if (!cfg || !cfg.url || !cfg.token || typeof state === 'undefined') return;
+      await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [] }) });
     } catch (_) {}
   };
   window.tnMncPullClientsCloud = async function(silent) {
     try {
+      const cfg = getSyncCfg();
+      if (!cfg || !cfg.url || !cfg.token) return 0;
       const rem = await d1Fetch('/api/state');
-      if (rem && Array.isArray(rem.clients) && rem.clients.length && typeof state !== 'undefined') {
-        state.clients = rem.clients;
-        if (typeof persistState === 'function') persistState();
-        else if (typeof saveState === 'function') saveState();
-        if (!silent && typeof showToast === 'function') showToast('Synced ' + rem.clients.length + ' client(s) from ThreatNexa Cloud!', 'success');
-        return rem.clients.length;
+      if (rem && typeof state !== 'undefined') {
+        const cArr = Array.isArray(rem.clients) ? rem.clients : [];
+        const sArr = Array.isArray(rem.staff) ? rem.staff : [];
+        if (cArr.length) state.clients = cArr;
+        if (sArr.length) state.staff = sArr;
+        if (cArr.length || sArr.length) {
+          if (typeof saveSharedState === 'function') saveSharedState();
+          else if (typeof persistState === 'function') persistState();
+          if (!silent && typeof showToast === 'function') {
+            showToast('Synced ' + cArr.length + ' client(s) & ' + sArr.length + ' staff account(s) from ThreatNexa Cloud!', 'success');
+          }
+          return cArr.length + sArr.length;
+        }
       }
       if (!silent && typeof showToast === 'function') showToast('No clients found in Cloud yet. Click Sync All Now in Admin first.', 'info');
     } catch (e) {

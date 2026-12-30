@@ -321,25 +321,42 @@ export default {
     // 9. Cross-Laptop Client Directory Sync (state.clients)
     if (url.pathname === "/api/state") {
       if (request.method === "GET") {
-        const row = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'clients'").first();
+        const cRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'clients'").first();
+        const sRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'staff'").first();
         return respond(200, {
-          clients: row ? JSON.parse(row.payload || "[]") : [],
-          updated_at: row ? row.updated_at : null,
+          clients: cRow ? JSON.parse(cRow.payload || "[]") : [],
+          staff: sRow ? JSON.parse(sRow.payload || "[]") : [],
+          updated_at: (sRow && sRow.updated_at > (cRow?.updated_at || "")) ? sRow.updated_at : (cRow?.updated_at || sRow?.updated_at || null),
           requestId,
         });
       }
       if (request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
-        if (!Array.isArray(body.clients)) return respond(400, { error: "clients array required", requestId });
+        const hasClients = Array.isArray(body.clients);
+        const hasStaff = Array.isArray(body.staff);
+        if (!hasClients && !hasStaff) return respond(400, { error: "clients or staff array required", requestId });
         const now = new Date().toISOString();
-        const serialized = JSON.stringify(body.clients);
-        if (serialized.length > 900000) return respond(413, { error: "State payload too large", requestId });
-        await env.DB.prepare(
-          `INSERT INTO app_state (id, payload, updated_at) VALUES ('clients', ?, ?)
-           ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
-        ).bind(serialized, now).run();
-        return respond(200, { status: "synced", count: body.clients.length, updated_at: now, requestId });
+        let count = 0;
+        if (hasClients) {
+          const serialized = JSON.stringify(body.clients);
+          if (serialized.length > 900000) return respond(413, { error: "Clients payload too large", requestId });
+          await env.DB.prepare(
+            `INSERT INTO app_state (id, payload, updated_at) VALUES ('clients', ?, ?)
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+          ).bind(serialized, now).run();
+          count += body.clients.length;
+        }
+        if (hasStaff) {
+          const serialized = JSON.stringify(body.staff);
+          if (serialized.length > 900000) return respond(413, { error: "Staff payload too large", requestId });
+          await env.DB.prepare(
+            `INSERT INTO app_state (id, payload, updated_at) VALUES ('staff', ?, ?)
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+          ).bind(serialized, now).run();
+          count += body.staff.length;
+        }
+        return respond(200, { status: "synced", count, clientsCount: hasClients ? body.clients.length : null, staffCount: hasStaff ? body.staff.length : null, updated_at: now, requestId });
       }
     }
 
