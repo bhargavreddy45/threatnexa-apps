@@ -541,21 +541,21 @@
     body.tn-has-portal-wp[data-theme="midnight"] .bg-slate-900\/90,
     body.tn-has-portal-wp[data-theme="midnight"] .bg-slate-950,
     body.tn-has-portal-wp[data-theme="midnight"] .bg-white {
-      background-color: rgba(15, 23, 42, 0.74) !important;
-      backdrop-filter: blur(10px) !important;
+      background-color: rgba(15, 23, 42, var(--tn-wp-card-alpha, 0.42)) !important;
+      backdrop-filter: blur(4px) !important;
     }
     body.tn-has-portal-wp[data-theme="emerald"] .bg-slate-900,
     body.tn-has-portal-wp[data-theme="emerald"] .bg-slate-950,
     body.tn-has-portal-wp[data-theme="emerald"] .bg-white {
-      background-color: rgba(4, 24, 19, 0.74) !important;
-      backdrop-filter: blur(10px) !important;
+      background-color: rgba(4, 24, 19, var(--tn-wp-card-alpha, 0.42)) !important;
+      backdrop-filter: blur(4px) !important;
     }
     body.tn-has-portal-wp[data-theme="slate"] .bg-white,
     body.tn-has-portal-wp[data-theme="slate"] .bg-slate-50,
     body.tn-has-portal-wp[data-theme="slate"] .bg-slate-100,
     body.tn-has-portal-wp[data-theme="slate"] .bg-slate-900 {
-      background-color: rgba(255, 255, 255, 0.78) !important;
-      backdrop-filter: blur(10px) !important;
+      background-color: rgba(255, 255, 255, var(--tn-wp-card-alpha, 0.48)) !important;
+      backdrop-filter: blur(4px) !important;
     }
     /* Ensure emerald & contrast also style main background cleanly without wallpaper */
     body[data-theme="emerald"],
@@ -7752,8 +7752,11 @@
       <div id="tn-portal-wp-status" style="font-size:11.5px;color:#34d399;margin-top:6px;"></div>
       <div id="tn-portal-wp-preview" style="display:none;margin-top:8px;height:84px;border-radius:10px;border:1px solid rgba(148,163,184,0.3);background-size:cover;background-position:center;"></div>
       <div style="display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap;font-size:12px;color:#cbd5e1;">
-        <label style="display:inline-flex;align-items:center;gap:8px;">Overlay Dim: <strong id="tn-portal-dim-val">62%</strong>
-          <input id="tn-portal-wp-dim" type="range" min="20" max="92" value="62" style="width:140px;accent-color:#06b6d4;" oninput="document.getElementById('tn-portal-dim-val').textContent=this.value+'%';window.tnMncApplyPortalWp();" />
+        <label style="display:inline-flex;align-items:center;gap:8px;">Overlay Dim: <strong id="tn-portal-dim-val">15%</strong>
+          <input id="tn-portal-wp-dim" type="range" min="0" max="90" value="15" style="width:120px;accent-color:#06b6d4;" oninput="document.getElementById('tn-portal-dim-val').textContent=this.value+'%';window.tnMncApplyPortalWp();" />
+        </label>
+        <label style="display:inline-flex;align-items:center;gap:8px;">Card Opacity: <strong id="tn-portal-card-val">42%</strong>
+          <input id="tn-portal-card-alpha" type="range" min="10" max="95" value="42" style="width:120px;accent-color:#06b6d4;" oninput="document.getElementById('tn-portal-card-val').textContent=this.value+'%';window.tnMncApplyPortalWp();" />
         </label>
         <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;">
           <input id="tn-portal-wp-sync-chat" type="checkbox" checked style="accent-color:#06b6d4;" /> Also apply to Live Chat
@@ -8687,20 +8690,28 @@
       if (prevEl) { prevEl.style.display = 'none'; prevEl.style.backgroundImage = ''; }
       return;
     }
-    const dim = dimEl ? Number(dimEl.value || 62) : (saved.dim || 62);
+    const cardEl = document.getElementById('tn-portal-card-alpha');
+    const cardValEl = document.getElementById('tn-portal-card-val');
+    const dim = dimEl ? Number(dimEl.value) : (typeof saved.dim === 'number' ? saved.dim : 15);
+    const cardPct = cardEl ? Number(cardEl.value) : (typeof saved.cardAlpha === 'number' ? saved.cardAlpha : 42);
+    if (dimEl && typeof saved.dim === 'number' && !dimEl.dataset.userTouched) dimEl.value = dim;
     if (dimValEl) dimValEl.textContent = dim + '%';
+    if (cardValEl) cardValEl.textContent = cardPct + '%';
     saved.dim = dim;
+    saved.cardAlpha = cardPct;
     tnMemoryPortalWp = saved;
     tnSafeSaveWp(portalWpSlot(), saved);
+    document.documentElement.style.setProperty('--tn-wp-card-alpha', String(Math.max(0.10, Math.min(0.95, cardPct / 100))));
     const isLight = document.body.getAttribute('data-theme') === 'slate';
-    const alpha = Math.max(0.20, Math.min(0.92, dim / 100));
-    const veil = isLight ? 'rgba(241,245,249,' + alpha + ')' : 'rgba(2,6,23,' + alpha + ')';
+    const alpha = Math.max(0, Math.min(0.90, dim / 100));
     layer.style.backgroundSize = 'cover';
     layer.style.backgroundPosition = 'center';
     layer.style.backgroundRepeat = 'no-repeat';
     document.body.classList.add('tn-has-portal-wp');
     if (saved.type === 'image') {
-      const bg = 'linear-gradient(' + veil + ',' + veil + '), url("' + saved.value + '")';
+      const bg = alpha > 0
+        ? 'linear-gradient(' + (isLight ? 'rgba(241,245,249,' + alpha + ')' : 'rgba(2,6,23,' + alpha + ')') + ',' + (isLight ? 'rgba(241,245,249,' + alpha + ')' : 'rgba(2,6,23,' + alpha + ')') + '), url("' + saved.value + '")'
+        : 'url("' + saved.value + '")';
       layer.style.backgroundImage = bg;
       if (prevEl) { prevEl.style.display = 'block'; prevEl.style.backgroundImage = 'url("' + saved.value + '")'; }
     } else if (saved.type === 'gradient') {
@@ -8738,7 +8749,7 @@
     tnCompressImageToDataUrl(file, 1600, 0.78, function(err, dataUrl) {
       if (input) input.value = '';
       if (err || !dataUrl) { tnSetWpStatus('Failed to load image. Try a PNG or JPG.', true); return; }
-      const dim = Number((document.getElementById('tn-portal-wp-dim') || {}).value || 62);
+      const dim = Number((document.getElementById('tn-portal-wp-dim') || {}).value ?? 15);
       const payload = { type: 'image', value: dataUrl, dim };
       tnMemoryPortalWp = payload;
       const savedOk = tnSafeSaveWp(portalWpSlot(), payload);
@@ -8754,7 +8765,7 @@
     });
   };
   window.tnMncSetPortalGradient = function(grad) {
-    const dim = Number((document.getElementById('tn-portal-wp-dim') || {}).value || 62);
+    const dim = Number((document.getElementById('tn-portal-wp-dim') || {}).value ?? 15);
     const payload = { type: 'gradient', value: grad, dim };
     tnMemoryPortalWp = payload;
     tnSafeSaveWp(portalWpSlot(), payload);
