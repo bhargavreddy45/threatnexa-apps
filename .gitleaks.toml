@@ -1,0 +1,11 @@
+title = "ThreatNexa Gitleaks Config"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Ignore legacy false-positive localStorage key name QUIZ_KEY in commit 1dda59f"
+commits = ["1dda59f"]
+regexes = [
+  '''tn_quiz_results_v1''',
+]
