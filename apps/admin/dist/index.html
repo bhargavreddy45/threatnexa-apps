@@ -6745,11 +6745,23 @@
 
     let _chatSearchQuery = '';
     let _chatSettingsOpen = false;
+    let _chatFilter = 'all'; // 'all' | 'cases' | 'urgent'
+    let _chatReplyDraft = null; // { id, sender, role, text }
+    let _chatPriority = 'normal'; // 'normal' | 'urgent' | 'critical'
+
     window.setChatSearch = function(val, containerId, appKey) {
       _chatSearchQuery = String(val || '');
       renderCaseChatBox(containerId, appKey);
       const inp = document.getElementById(`chat-search-${containerId}`);
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    };
+    window.setChatFilter = function(val, containerId, appKey) {
+      _chatFilter = val || 'all';
+      renderCaseChatBox(containerId, appKey);
+    };
+    window.setChatPriority = function(val, containerId, appKey) {
+      _chatPriority = val || 'normal';
+      renderCaseChatBox(containerId, appKey);
     };
     window.toggleChatSettings = function(containerId, appKey) {
       _chatSettingsOpen = !_chatSettingsOpen;
@@ -6763,6 +6775,70 @@
           showToast('Message copied to clipboard.', 'success');
         }
       } catch {}
+    };
+    window.startChatReply = function(msgId, containerId, appKey) {
+      const client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
+      if (!client) return;
+      const actor = getChatActor(appKey);
+      const channel = (state.activeChatChannel && state.activeChatChannel[appKey]) || 'group';
+      const isPrivate = channel !== 'group';
+      const pairKey = isPrivate ? getPrivatePairKey(client.id, actor.id, channel) : null;
+      const allMsgs = isPrivate ? ((state.privateChats && state.privateChats[pairKey]) || []) : ((state.caseChats && state.caseChats[client.id]) || []);
+      const found = allMsgs.find(m => m.id === msgId);
+      if (!found) return;
+      _chatReplyDraft = { id: found.id, sender: found.sender, role: found.role, text: String(found.text || '').slice(0, 120) };
+      renderCaseChatBox(containerId, appKey);
+      const inp = document.getElementById(`chat-input-${containerId}`);
+      if (inp) inp.focus();
+    };
+    window.cancelChatReply = function(containerId, appKey) {
+      _chatReplyDraft = null;
+      renderCaseChatBox(containerId, appKey);
+    };
+    window.insertChatSnippet = function(text, containerId) {
+      const inp = document.getElementById(`chat-input-${containerId}`);
+      if (!inp) return;
+      inp.value = text;
+      inp.focus();
+    };
+    window.toggleChatReaction = function(msgId, label, containerId, appKey) {
+      const client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
+      if (!client) return;
+      const actor = getChatActor(appKey);
+      const channel = (state.activeChatChannel && state.activeChatChannel[appKey]) || 'group';
+      const isPrivate = channel !== 'group';
+      const pairKey = isPrivate ? getPrivatePairKey(client.id, actor.id, channel) : null;
+      const allMsgs = isPrivate ? ((state.privateChats && state.privateChats[pairKey]) || []) : ((state.caseChats && state.caseChats[client.id]) || []);
+      const found = allMsgs.find(m => m.id === msgId);
+      if (!found) return;
+      if (!found.reactions) found.reactions = {};
+      if (!Array.isArray(found.reactions[label])) found.reactions[label] = [];
+      const idx = found.reactions[label].indexOf(actor.sender);
+      if (idx >= 0) found.reactions[label].splice(idx, 1);
+      else found.reactions[label].push(actor.sender);
+      if (found.reactions[label].length === 0) delete found.reactions[label];
+      saveSharedState();
+      renderCaseChatBox(containerId, appKey);
+    };
+    window.deleteChatMessage = function(msgId, containerId, appKey) {
+      const client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
+      if (!client) return;
+      const actor = getChatActor(appKey);
+      const channel = (state.activeChatChannel && state.activeChatChannel[appKey]) || 'group';
+      const isPrivate = channel !== 'group';
+      if (isPrivate) {
+        const pairKey = getPrivatePairKey(client.id, actor.id, channel);
+        if (state.privateChats && Array.isArray(state.privateChats[pairKey])) {
+          state.privateChats[pairKey] = state.privateChats[pairKey].filter(m => !(m.id === msgId && m.sender === actor.sender && m.role === actor.role));
+        }
+      } else {
+        if (state.caseChats && Array.isArray(state.caseChats[client.id])) {
+          state.caseChats[client.id] = state.caseChats[client.id].filter(m => !(m.id === msgId && m.sender === actor.sender && m.role === actor.role));
+        }
+      }
+      saveSharedState();
+      renderCaseChatBox(containerId, appKey);
+      showToast('Message removed.', 'info');
     };
 
     window.renderCaseChatBox = function(containerId, appKey) {
@@ -6791,7 +6867,10 @@
       const pairKey = isPrivate ? getPrivatePairKey(client.id, actor.id, channel) : null;
       const allMsgs = isPrivate ? (state.privateChats[pairKey] || []) : (state.caseChats[client.id] || []);
       const q = _chatSearchQuery.trim().toLowerCase();
-      const msgs = q ? allMsgs.filter(m => String(m.text || '').toLowerCase().includes(q) || String(m.sender || '').toLowerCase().includes(q)) : allMsgs;
+      let msgs = allMsgs;
+      if (_chatFilter === 'cases') msgs = msgs.filter(m => !!m.caseRef);
+      if (_chatFilter === 'urgent') msgs = msgs.filter(m => m.priority === 'urgent' || m.priority === 'critical');
+      if (q) msgs = msgs.filter(m => String(m.text || '').toLowerCase().includes(q) || String(m.sender || '').toLowerCase().includes(q));
       const clientAlerts = (state.alerts || []).filter(a => a.clientId === client.id);
 
       const badgeEl = document.getElementById('side-chat-badge');
@@ -6805,8 +6884,8 @@
       }
 
       const targetContact = contacts.find(c => c.id === channel);
-      const channelTitle = isPrivate ? (targetContact ? targetContact.label : channel) : `${client.name} — Everyone`;
-      const channelInitials = isPrivate ? String(channelTitle).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() : 'ALL';
+      const channelTitle = isPrivate ? (targetContact ? targetContact.label : channel) : `# ${client.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'general'}`;
+      const channelInitials = isPrivate ? String(channelTitle).split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() : '#';
       const roleColor = (role) => {
         const r = String(role || '').toLowerCase();
         if (r.includes('admin') || r.includes('soc')) return 'bg-indigo-600 text-white';
@@ -6815,120 +6894,211 @@
         return 'bg-emerald-600 text-white';
       };
 
+      const roleBadgeCls = (role) => {
+        const r = String(role || '').toLowerCase();
+        if (r.includes('admin') || r.includes('soc')) return 'bg-indigo-500/15 border-indigo-400/30 text-indigo-300';
+        if (r.includes('boss') || r.includes('level 1')) return 'bg-cyan-500/15 border-cyan-400/30 text-cyan-300';
+        if (r.includes('lead') || r.includes('level 2')) return 'bg-amber-500/15 border-amber-400/30 text-amber-300';
+        return 'bg-emerald-500/15 border-emerald-400/30 text-emerald-300';
+      };
+
+      const groupCount = (state.caseChats[client.id] || []).length;
+      const channelPills = `
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+          <button type="button" onclick="setChatChannel('${appKey}', 'group')" class="px-2.5 py-1 rounded-full text-[10px] font-semibold border whitespace-nowrap transition flex items-center gap-1.5 ${channel === 'group' ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'}">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span># Shared ${groupCount ? `<span class="opacity-80">(${groupCount})</span>` : ''}
+          </button>
+          ${contacts.slice(0, 6).map(c => {
+            const pk = getPrivatePairKey(client.id, actor.id, c.id);
+            const pCnt = (state.privateChats[pk] || []).length;
+            const active = channel === c.id;
+            const shortName = String(c.label || c.id).split('(')[0].trim();
+            return `<button type="button" onclick="setChatChannel('${appKey}', '${escapeHtml(c.id)}')" class="px-2.5 py-1 rounded-full text-[10px] font-semibold border whitespace-nowrap transition flex items-center gap-1.5 ${active ? 'bg-indigo-500/25 border-indigo-400/60 text-indigo-100' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'}">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${escapeHtml(shortName)}${pCnt ? ` <span class="opacity-80">(${pCnt})</span>` : ''}
+            </button>`;
+          }).join('')}
+        </div>`;
+
       const todayLabel = new Date().toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
       let lastDate = '';
+      const reactLabels = ['Ack', 'On it', 'Done', 'Escalate'];
       const messagesHtml = msgs.length ? msgs.map(m => {
         const mine = (m.sender === actor.sender && m.role === actor.role);
         const dayKey = m.dateLabel || todayLabel;
         const dateDivider = dayKey !== lastDate
-          ? `<div class="flex items-center gap-2 my-3"><div class="flex-1 h-px bg-slate-800"></div><span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-2">${escapeHtml(dayKey === todayLabel ? 'Today' : dayKey)}</span><div class="flex-1 h-px bg-slate-800"></div></div>`
+          ? `<div class="flex items-center gap-2 my-3"><div class="flex-1 h-px bg-slate-800/80"></div><span class="text-[10px] font-semibold text-slate-500 uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-slate-900 border border-slate-800">${escapeHtml(dayKey === todayLabel ? 'Today' : dayKey)}</span><div class="flex-1 h-px bg-slate-800/80"></div></div>`
           : '';
         lastDate = dayKey;
         const initials = String(m.sender || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
         const safeCopy = encodeURIComponent(String(m.text || ''));
+        const pri = m.priority || 'normal';
+        const priBadge = pri === 'critical'
+          ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-rose-500/20 border border-rose-400/40 text-rose-300">Critical</span>'
+          : (pri === 'urgent' ? '<span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase bg-amber-500/20 border border-amber-400/40 text-amber-300">Urgent</span>' : '');
+        const priBorder = pri === 'critical' ? 'border-l-2 border-l-rose-400' : (pri === 'urgent' ? 'border-l-2 border-l-amber-400' : '');
+
+        const replyQuote = m.replyTo ? `
+          <div class="mb-1.5 pl-2.5 border-l-2 ${mine ? 'border-indigo-200/70 bg-indigo-950/40' : 'border-cyan-400/60 bg-slate-950/70'} rounded-r-md py-1 pr-2 text-[10px]">
+            <span class="font-semibold ${mine ? 'text-indigo-200' : 'text-cyan-300'}">${escapeHtml(m.replyTo.sender || 'Message')}</span>
+            <p class="opacity-80 truncate">${escapeHtml(m.replyTo.text || '')}</p>
+          </div>` : '';
+
         const caseCard = m.caseRef ? `
-          <div class="mt-2 p-2.5 rounded-xl border ${mine ? 'border-indigo-300/40 bg-indigo-950/50 text-indigo-50' : 'border-amber-500/40 bg-amber-500/10 text-amber-100'} text-[11px] space-y-0.5">
-            <p class="font-bold">${escapeHtml(m.caseRef.title)}</p>
+          <div class="mt-2 p-2.5 rounded-xl border ${mine ? 'border-indigo-300/40 bg-indigo-950/50 text-indigo-50' : 'border-cyan-500/35 bg-cyan-500/10 text-cyan-50'} text-[11px] space-y-0.5">
+            <div class="flex items-center gap-1.5"><span class="px-1.5 py-0.5 rounded text-[8px] font-bold uppercase bg-black/30">Case</span><p class="font-bold">${escapeHtml(m.caseRef.title)}</p></div>
             <p class="opacity-90 leading-snug">${escapeHtml(m.caseRef.detail)}</p>
           </div>` : '';
+
+        const existingReacts = m.reactions && typeof m.reactions === 'object' ? Object.entries(m.reactions).filter(([, u]) => Array.isArray(u) && u.length > 0) : [];
+        const reactPillsHtml = existingReacts.length ? `
+          <div class="flex flex-wrap gap-1 mt-1 ${mine ? 'justify-end' : 'justify-start'}">
+            ${existingReacts.map(([lbl, users]) => {
+              const active = users.includes(actor.sender);
+              return `<button type="button" title="${escapeHtml(users.join(', '))}" onclick="toggleChatReaction('${m.id}', '${lbl}', '${containerId}', '${appKey}')" class="px-1.5 py-0.5 rounded-full text-[9px] font-semibold border transition ${active ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200' : 'bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500'}">${lbl} · ${users.length}</button>`;
+            }).join('')}
+          </div>` : '';
+
+        const actionBar = `
+          <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+            <button type="button" onclick="startChatReply('${m.id}', '${containerId}', '${appKey}')" class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 hover:border-cyan-500/50 text-[9px] text-slate-300 hover:text-cyan-300">Reply</button>
+            <button type="button" onclick="copyChatText('${safeCopy}')" class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 hover:border-indigo-500/50 text-[9px] text-slate-300 hover:text-indigo-300">Copy</button>
+            ${reactLabels.map(lbl => `<button type="button" onclick="toggleChatReaction('${m.id}', '${lbl}', '${containerId}', '${appKey}')" class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 hover:border-emerald-500/50 text-[9px] text-slate-400 hover:text-emerald-300">${lbl}</button>`).join('')}
+            ${mine ? `<button type="button" onclick="deleteChatMessage('${m.id}', '${containerId}', '${appKey}')" class="px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800 hover:border-rose-500/50 text-[9px] text-slate-400 hover:text-rose-300">Delete</button>` : ''}
+          </div>`;
 
         if (mine) {
           return `${dateDivider}
           <div class="flex flex-col items-end group">
-            <div class="max-w-[85%] bg-indigo-600 text-white px-3.5 py-2.5 rounded-2xl rounded-br-sm shadow-sm text-xs leading-relaxed">
+            <div class="flex items-center gap-1.5 mb-0.5 pr-1">
+              ${priBadge}
+              <span class="text-[10px] font-semibold text-indigo-300">You</span>
+              <span class="px-1.5 py-0.5 text-[9px] rounded-full border font-semibold ${roleBadgeCls(m.role)}">${escapeHtml(m.role)}</span>
+            </div>
+            <div class="max-w-[85%] bg-indigo-600 ${priBorder} text-white px-3.5 py-2.5 rounded-2xl rounded-br-sm shadow-sm text-xs leading-relaxed">
+              ${replyQuote}
               <p class="whitespace-pre-wrap break-words">${escapeHtml(m.text)}</p>
               ${caseCard}
             </div>
+            ${reactPillsHtml}
             <div class="flex items-center gap-2 mt-1 pr-1 text-[10px] text-slate-500">
-              <button type="button" onclick="copyChatText('${safeCopy}')" class="opacity-0 group-hover:opacity-100 hover:text-indigo-400 transition">Copy</button>
+              ${actionBar}
               <span class="font-mono">${escapeHtml(m.time || '')}</span>
-              <span class="text-indigo-400 font-semibold">✓</span>
+              <span class="text-cyan-400 font-bold" title="Sent">✓✓</span>
             </div>
           </div>`;
         }
         return `${dateDivider}
-        <div class="flex items-end gap-2 group">
-          <div class="w-7 h-7 rounded-full ${roleColor(m.role)} text-[10px] font-bold flex items-center justify-center shrink-0 mb-4">${escapeHtml(initials)}</div>
-          <div class="flex flex-col items-start max-w-[82%]">
-            <div class="flex items-center gap-1.5 mb-0.5 pl-1">
-              <span class="text-[11px] font-bold text-slate-200">${escapeHtml(m.sender)}</span>
-              <span class="px-1.5 py-0.5 text-[9px] rounded-full font-semibold bg-slate-800 border border-slate-700 text-cyan-300">${escapeHtml(m.role)}</span>
+        <div class="flex items-start gap-2.5 group">
+          <div class="relative shrink-0 mt-1">
+            <div class="w-8 h-8 rounded-xl ${roleColor(m.role)} text-[10px] font-bold flex items-center justify-center shadow-sm">${escapeHtml(initials)}</div>
+            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-slate-950"></span>
+          </div>
+          <div class="flex flex-col items-start max-w-[82%] min-w-0">
+            <div class="flex items-center gap-1.5 mb-0.5 pl-0.5 flex-wrap">
+              <span class="text-[11px] font-bold text-slate-100">${escapeHtml(m.sender)}</span>
+              <span class="px-1.5 py-0.5 text-[9px] rounded-full border font-semibold ${roleBadgeCls(m.role)}">${escapeHtml(m.role)}</span>
+              ${priBadge}
+              <span class="text-[10px] font-mono text-slate-500">${escapeHtml(m.time || '')}</span>
             </div>
-            <div class="bg-slate-900 border border-slate-800 text-slate-100 px-3.5 py-2.5 rounded-2xl rounded-bl-sm shadow-sm text-xs leading-relaxed">
+            <div class="bg-slate-900 border border-slate-800 ${priBorder} text-slate-100 px-3.5 py-2.5 rounded-2xl rounded-tl-sm shadow-sm text-xs leading-relaxed">
+              ${replyQuote}
               <p class="whitespace-pre-wrap break-words">${escapeHtml(m.text)}</p>
               ${caseCard}
             </div>
-            <div class="flex items-center gap-2 mt-1 pl-1 text-[10px] text-slate-500">
-              <span class="font-mono">${escapeHtml(m.time || '')}</span>
-              <button type="button" onclick="copyChatText('${safeCopy}')" class="opacity-0 group-hover:opacity-100 hover:text-cyan-300 transition">Copy</button>
+            ${reactPillsHtml}
+            <div class="flex items-center gap-2 mt-1 pl-0.5 text-[10px] text-slate-500">
+              ${actionBar}
             </div>
           </div>
         </div>`;
       }).join('') : `
         <div class="h-full flex flex-col items-center justify-center text-center py-10 px-4 space-y-2">
-          <div class="w-10 h-10 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-400 text-sm font-bold">${isPrivate ? '1:1' : 'SOC'}</div>
-          <p class="text-xs font-semibold text-slate-300">${q ? 'No matching messages' : (isPrivate ? 'Start a private conversation' : 'No messages in this channel yet')}</p>
-          <p class="text-[11px] text-slate-500">${q ? 'Clear your search filter to see full history.' : (isPrivate ? 'Only you and this recipient can read messages here.' : 'Send an update or attach a security case below.')}</p>
+          <div class="w-11 h-11 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-cyan-300 text-xs font-bold">${isPrivate ? '1:1' : 'SOC'}</div>
+          <p class="text-xs font-semibold text-slate-200">${q || _chatFilter !== 'all' ? 'No matching messages' : (isPrivate ? 'Start a direct thread' : 'Channel is ready')}</p>
+          <p class="text-[11px] text-slate-500 max-w-xs">${q || _chatFilter !== 'all' ? 'Clear your search or filter to view the full conversation.' : (isPrivate ? 'Direct messages here stay private between you and this teammate.' : 'Share SOC updates, tag urgent escalations, or attach a security case below.')}</p>
         </div>`;
+
+      const replyBanner = _chatReplyDraft ? `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-slate-950 border-l-2 border-l-cyan-400 border border-slate-800 text-[11px]">
+          <div class="min-w-0">
+            <span class="font-semibold text-cyan-300">Replying to ${escapeHtml(_chatReplyDraft.sender)}</span>
+            <p class="text-slate-400 truncate">${escapeHtml(_chatReplyDraft.text)}</p>
+          </div>
+          <button type="button" onclick="cancelChatReply('${containerId}', '${appKey}')" class="text-slate-400 hover:text-white px-1.5 text-xs font-bold shrink-0">×</button>
+        </div>` : '';
+
+      const snippets = ['Acknowledged', 'Investigating now', 'Resolved & verified', 'Requesting L2 escalation'];
 
       box.innerHTML = `
         <div class="flex flex-col h-full bg-slate-950 text-slate-100">
-          <!-- Active Channel Header & Controls -->
-          <div class="px-3.5 py-2.5 bg-slate-900/80 border-b border-slate-800 space-y-2 shrink-0">
+          <!-- Enterprise Channel Header -->
+          <div class="px-3.5 py-2.5 bg-slate-900/90 border-b border-slate-800 space-y-2 shrink-0">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2.5 min-w-0">
-                <div class="w-8 h-8 rounded-full ${isPrivate ? 'bg-rose-600/20 border border-rose-500/40 text-rose-300' : 'bg-cyan-600/20 border border-cyan-500/40 text-cyan-300'} text-[10px] font-bold flex items-center justify-center shrink-0">${escapeHtml(channelInitials)}</div>
+                <div class="relative shrink-0">
+                  <div class="w-8 h-8 rounded-xl ${isPrivate ? 'bg-indigo-600/20 border border-indigo-400/40 text-indigo-200' : 'bg-cyan-600/20 border border-cyan-400/40 text-cyan-200'} text-[11px] font-bold flex items-center justify-center">${escapeHtml(channelInitials)}</div>
+                  <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-400 border-2 border-slate-900"></span>
+                </div>
                 <div class="min-w-0">
                   <p class="text-xs font-bold text-white truncate">${escapeHtml(channelTitle)}</p>
-                  <p class="text-[10px] text-slate-400 truncate">${isPrivate ? 'Private 1-to-1 • Only visible to both parties' : `Shared Thread • ${allMsgs.length} message(s)`}</p>
+                  <p class="text-[10px] text-slate-400 truncate">${isPrivate ? 'Direct 1-to-1 • End-to-end role-scoped' : `${escapeHtml(client.name)} SOC Channel • ${allMsgs.length} msg${allMsgs.length === 1 ? '' : 's'}`}</p>
                 </div>
               </div>
               <button type="button" onclick="toggleChatSettings('${containerId}', '${appKey}')" title="Chat History Retention" class="px-2 py-1 rounded-lg border ${_chatSettingsOpen ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'} text-[10px] font-semibold shrink-0">
-                History: ${state.chatRetentionDays === 0 ? '∞' : state.chatRetentionDays + 'd'}
+                Retention: ${state.chatRetentionDays === 0 ? '∞' : state.chatRetentionDays + 'd'}
               </button>
             </div>
-            <div class="grid grid-cols-1 gap-1.5 text-xs">
-              ${appKey === 'admin' ? `
-                <select onchange="state.selectedClientId = this.value; renderAll(); renderCaseChatBox('side-chat-body', 'admin');" class="bg-slate-950 border border-slate-800 focus:border-indigo-500 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-medium outline-none">
-                  ${state.clients.map(c => `<option value="${c.id}" ${c.id === client.id ? 'selected' : ''}>Organization: ${escapeHtml(c.name)}</option>`).join('')}
-                </select>
-              ` : ''}
-              <div class="flex gap-1.5">
-                <select onchange="setChatChannel('${appKey}', this.value)" class="flex-1 bg-slate-950 border border-slate-800 focus:border-indigo-500 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-medium outline-none">
-                  <option value="group" ${channel === 'group' ? 'selected' : ''}>Everyone (${escapeHtml(client.name)} Shared)</option>
-                  ${contacts.map(c => `<option value="${escapeHtml(c.id)}" ${channel === c.id ? 'selected' : ''}>Private: ${escapeHtml(c.label)}</option>`).join('')}
-                </select>
-                <input id="chat-search-${containerId}" type="text" value="${escapeHtml(_chatSearchQuery)}" oninput="setChatSearch(this.value, '${containerId}', '${appKey}')" placeholder="Search..." class="w-28 bg-slate-950 border border-slate-800 focus:border-indigo-500 text-white rounded-lg px-2 py-1.5 text-[11px] outline-none" />
+            ${appKey === 'admin' ? `
+              <select onchange="state.selectedClientId = this.value; renderAll(); renderCaseChatBox('side-chat-body', 'admin');" class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-medium outline-none">
+                ${state.clients.map(c => `<option value="${c.id}" ${c.id === client.id ? 'selected' : ''}>Workspace: ${escapeHtml(c.name)}</option>`).join('')}
+              </select>
+            ` : ''}
+            ${channelPills}
+            <div class="flex items-center gap-1.5">
+              <div class="flex items-center gap-1 bg-slate-950 border border-slate-800 rounded-lg p-0.5 shrink-0">
+                ${[['all','All'],['cases','Cases'],['urgent','Urgent']].map(([k,lbl]) => `<button type="button" onclick="setChatFilter('${k}', '${containerId}', '${appKey}')" class="px-2 py-1 rounded-md text-[10px] font-semibold transition ${_chatFilter === k ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}">${lbl}</button>`).join('')}
               </div>
-              ${_chatSettingsOpen ? `
-                <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
-                  <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Auto-Delete History After</span>
-                  <select onchange="setChatRetentionDays(this.value)" class="bg-slate-900 border border-slate-700 text-cyan-300 rounded px-2 py-0.5 text-[11px] font-semibold">
-                    <option value="7" ${state.chatRetentionDays === 7 ? 'selected' : ''}>7 Days</option>
-                    <option value="14" ${state.chatRetentionDays === 14 ? 'selected' : ''}>14 Days</option>
-                    <option value="30" ${state.chatRetentionDays === 30 ? 'selected' : ''}>30 Days</option>
-                    <option value="90" ${state.chatRetentionDays === 90 ? 'selected' : ''}>90 Days</option>
-                    <option value="365" ${state.chatRetentionDays === 365 ? 'selected' : ''}>1 Year</option>
-                    <option value="0" ${state.chatRetentionDays === 0 ? 'selected' : ''}>Keep Forever</option>
-                  </select>
-                </div>` : ''}
+              <input id="chat-search-${containerId}" type="text" value="${escapeHtml(_chatSearchQuery)}" oninput="setChatSearch(this.value, '${containerId}', '${appKey}')" placeholder="Search messages..." class="flex-1 min-w-0 bg-slate-950 border border-slate-800 focus:border-indigo-500 text-white rounded-lg px-2.5 py-1.5 text-[11px] outline-none" />
             </div>
+            ${_chatSettingsOpen ? `
+              <div class="flex items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5">
+                <span class="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Auto-Delete History After</span>
+                <select onchange="setChatRetentionDays(this.value)" class="bg-slate-900 border border-slate-700 text-cyan-300 rounded px-2 py-0.5 text-[11px] font-semibold">
+                  <option value="7" ${state.chatRetentionDays === 7 ? 'selected' : ''}>7 Days</option>
+                  <option value="14" ${state.chatRetentionDays === 14 ? 'selected' : ''}>14 Days</option>
+                  <option value="30" ${state.chatRetentionDays === 30 ? 'selected' : ''}>30 Days</option>
+                  <option value="90" ${state.chatRetentionDays === 90 ? 'selected' : ''}>90 Days</option>
+                  <option value="365" ${state.chatRetentionDays === 365 ? 'selected' : ''}>1 Year</option>
+                  <option value="0" ${state.chatRetentionDays === 0 ? 'selected' : ''}>Keep Forever</option>
+                </select>
+              </div>` : ''}
           </div>
 
           <!-- Messages Feed -->
-          <div id="chat-scroll-${containerId}" class="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
+          <div id="chat-scroll-${containerId}" class="flex-1 overflow-y-auto px-3.5 py-3 space-y-3">
             ${messagesHtml}
           </div>
 
-          <!-- Composer -->
-          <form onsubmit="sendCaseChatMessage(event, '${appKey}', '${containerId}')" class="p-3 bg-slate-900 border-t border-slate-800 space-y-2 shrink-0 text-xs">
-            <select id="chat-attach-${containerId}" class="w-full bg-slate-950 border border-slate-800 text-slate-300 rounded-lg px-2.5 py-1.5 text-[11px] outline-none">
-              <option value="">Attach security case (optional)</option>
-              <option value="company">Company Posture Summary (${client.score}/100)</option>
-              ${clientAlerts.map(a => `<option value="${a.id}">Alert: ${escapeHtml(a.attackType)} (${escapeHtml(a.deviceName)})</option>`).join('')}
-            </select>
+          <!-- Enterprise Composer -->
+          <form onsubmit="sendCaseChatMessage(event, '${appKey}', '${containerId}')" class="p-3 bg-slate-900/95 border-t border-slate-800 space-y-2 shrink-0 text-xs">
+            ${replyBanner}
+            <div class="flex items-center gap-1 overflow-x-auto">
+              ${snippets.map(s => `<button type="button" onclick="insertChatSnippet('${s}', '${containerId}')" class="px-2 py-0.5 rounded-full bg-slate-950 border border-slate-800 hover:border-cyan-500/40 text-[10px] text-slate-400 hover:text-cyan-200 whitespace-nowrap transition">${s}</button>`).join('')}
+            </div>
+            <div class="flex items-center gap-1.5">
+              <select id="chat-attach-${containerId}" class="flex-1 min-w-0 bg-slate-950 border border-slate-800 text-slate-300 rounded-lg px-2 py-1.5 text-[11px] outline-none">
+                <option value="">Attach security case (optional)</option>
+                <option value="company">Posture Summary (${client.score}/100)</option>
+                ${clientAlerts.map(a => `<option value="${a.id}">Alert: ${escapeHtml(a.attackType)} (${escapeHtml(a.deviceName)})</option>`).join('')}
+              </select>
+              <select onchange="setChatPriority(this.value, '${containerId}', '${appKey}')" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-[11px] font-semibold outline-none ${_chatPriority === 'critical' ? 'text-rose-300 border-rose-500/50' : (_chatPriority === 'urgent' ? 'text-amber-300 border-amber-500/50' : 'text-slate-300')}">
+                <option value="normal" ${_chatPriority === 'normal' ? 'selected' : ''}>Normal</option>
+                <option value="urgent" ${_chatPriority === 'urgent' ? 'selected' : ''}>Urgent</option>
+                <option value="critical" ${_chatPriority === 'critical' ? 'selected' : ''}>Critical</option>
+              </select>
+            </div>
             <div class="flex items-center gap-2">
-              <input id="chat-input-${containerId}" type="text" autocomplete="off" placeholder="${isPrivate ? `Message ${targetContact ? targetContact.label : 'privately'}...` : `Message ${client.name} channel...`}" class="flex-1 bg-slate-950 border border-slate-700 focus:border-indigo-500 text-white rounded-xl px-3.5 py-2.5 text-xs outline-none" />
+              <input id="chat-input-${containerId}" type="text" autocomplete="off" placeholder="${isPrivate ? `Message ${targetContact ? targetContact.label : 'teammate'}...` : `Message ${channelTitle}...`}" class="flex-1 bg-slate-950 border border-slate-700 focus:border-cyan-400 text-white rounded-xl px-3.5 py-2.5 text-xs outline-none" />
               <button type="submit" class="px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs shadow transition shrink-0">Send</button>
             </div>
           </form>
@@ -6954,9 +7124,10 @@
 
       let caseRef = null;
       if (attachVal === 'company') {
+        const totalSvc = Object.keys(moduleLabels).length || 23;
         const activeCount = Object.keys(moduleLabels).filter(k => client.modules && client.modules[k]).length;
         const openCount = (state.alerts || []).filter(a => a.clientId === client.id && (a.status === 'Open' || a.status === 'Active')).length;
-        caseRef = { title: `${client.name} — Security Summary`, detail: `Score: ${client.score}/100 • Open Alerts: ${openCount} • Active Services: ${activeCount}/6` };
+        caseRef = { title: `${client.name} — Security Summary`, detail: `Score: ${client.score}/100 • Open Alerts: ${openCount} • Active Services: ${activeCount}/${totalSvc}` };
       } else if (attachVal) {
         const a = (state.alerts || []).find(x => x.id === attachVal);
         if (a) caseRef = { title: `${a.attackType} (${a.severity})`, detail: `${a.whatsHappening || ''}` };
@@ -6971,7 +7142,10 @@
         role: actor.role,
         time: _now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
         text: text || 'Shared case details for review.',
-        caseRef
+        caseRef,
+        priority: _chatPriority || 'normal',
+        replyTo: _chatReplyDraft ? { id: _chatReplyDraft.id, sender: _chatReplyDraft.sender, text: _chatReplyDraft.text } : null,
+        reactions: {}
       };
 
       if (isPrivate) {
@@ -6986,10 +7160,12 @@
       }
       if (input) input.value = '';
       if (attachEl) attachEl.value = '';
+      _chatReplyDraft = null;
+      _chatPriority = 'normal';
       saveSharedState();
       renderCaseChatBox('side-chat-body', appKey);
       renderAll();
-      showToast(isPrivate ? 'Private message sent!' : 'Message sent to everyone!', 'success');
+      showToast(isPrivate ? 'Private message sent!' : 'Message sent to channel!', 'success');
     };
 
     // =========================================================================
@@ -9224,7 +9400,8 @@
         rowsHtml += mkKv('Binary Octets', oct.map(n => n.toString(2).padStart(8, '0')).join('.'));
         const intIp = (((oct[0] << 24) >>> 0) + ((oct[1] << 16) >>> 0) + ((oct[2] << 8) >>> 0) + (oct[3] >>> 0)) >>> 0;
         const blkSize = oct[0] === 10 ? '16,777,216 addresses (/8)' : oct[0] === 172 ? '1,048,576 addresses (/12)' : '65,536 addresses (/16)';
-        const lanCmd = 'nslookup ' + val + '; ping -a -n 1 ' + val + '; arp -a | findstr ' + val;
+        const lanCmd = 'nslookup ' + val + ' & ping -a -n 1 ' + val + ' & arp -a | findstr ' + val;
+        const lanPsCmd = 'nslookup ' + val + '; ping -a -n 1 ' + val + '; arp -a | Select-String ' + val;
         rowsHtml += mkKv('Wildcard Mask', '0.0.0.255');
         rowsHtml += mkKv('Addresses in /24', '256 total · 254 usable hosts');
         rowsHtml += mkKv('Private Block Size', blkSize);
@@ -9233,7 +9410,8 @@
         rowsHtml += mkKv('IPv4-Mapped IPv6', '::ffff:' + val);
         rowsHtml += mkKv('Reverse DNS Zone', oct[3] + '.' + oct[2] + '.' + oct[1] + '.' + oct[0] + '.in-addr.arpa');
         rowsHtml += mkKv('LAN Risk Check', 'Audit ports 445 (SMB), 3389 (RDP), 5985 (WinRM) & active DHCP lease.');
-        rowsHtml += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;flex-wrap:wrap;"><span style="color:#94a3b8;">Find Device Name (CMD)</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><code style="color:#67e8f9;font-size:11px;">' + esc(lanCmd) + '</code><button type="button" class="tn-btn-ghost" style="padding:2px 7px;font-size:10.5px;" data-cmd="' + esc(lanCmd) + '" onclick="navigator.clipboard.writeText(this.dataset.cmd)">Copy</button></div></div>';
+        rowsHtml += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;flex-wrap:wrap;"><span style="color:#94a3b8;">Find Device Name (CMD)</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><code style="color:#67e8f9;font-size:11px;">' + esc(lanCmd) + '</code><button type="button" class="tn-btn-ghost" style="padding:2px 7px;font-size:10.5px;" data-cmd="' + esc(lanCmd) + '" onclick="navigator.clipboard.writeText(this.dataset.cmd);this.textContent=\x27Copied\x27;setTimeout(()=>this.textContent=\x27Copy\x27,1500)">Copy</button></div></div>';
+        rowsHtml += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;flex-wrap:wrap;"><span style="color:#94a3b8;">Find Device Name (PowerShell)</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><code style="color:#a5f3fc;font-size:11px;">' + esc(lanPsCmd) + '</code><button type="button" class="tn-btn-ghost" style="padding:2px 7px;font-size:10.5px;" data-cmd="' + esc(lanPsCmd) + '" onclick="navigator.clipboard.writeText(this.dataset.cmd);this.textContent=\x27Copied\x27;setTimeout(()=>this.textContent=\x27Copy\x27,1500)">Copy</button></div></div>';
         rowsHtml += mkKv('SOC Guidance', 'Cross-check DHCP leases, router client list, or ARP cache for the MAC & hostname.');
         rowsHtml += mkKv('Public IP Tip', 'Enter a public IP (e.g., 8.8.8.8 or 1.1.1.1) for live Country, City, ASN, ISP & PTR lookup.');
         links = [];
