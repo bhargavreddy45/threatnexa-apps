@@ -3823,7 +3823,7 @@
       const l1SyncEl = document.getElementById('l1-sync-status');
       if (l1SyncEl) {
         const tauriOk = !!(window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function');
-        l1SyncEl.textContent = `${tauriOk ? 'Desktop Sync' : 'Browser Sync'}: ${state.clients.length} client(s) loaded${state.clients.length ? ' (' + state.clients.map(c => c.bossEmail + ((c.bossTempPassword || c.bossPassword) ? ' • Pass Set' : ' • No Pass')).join(', ') + ')' : ''}`;
+        l1SyncEl.textContent = `${tauriOk ? 'Desktop Sync' : 'Cloud Sync'}: ${state.clients.length ? 'Directory ready — sign in with your credentials.' : 'Click Cloud Sync to pull your workspace.'}`;
       }
       saveLocalSession();
       if (window.lucide) lucide.createIcons();
@@ -7305,11 +7305,11 @@
     <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
     <span class="tn-rail-label">Weekly Digest</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="billing" data-tn-roles="admin,level1" onclick="window.tnMncOpenBilling()" title="Client Plan, Renewal &amp; INR Billing Card">
+  <button type="button" class="tn-rail-btn" data-tn-view="billing" data-tn-roles="admin" onclick="window.tnMncOpenBilling()" title="Client Plan, Renewal &amp; INR Billing Card">
     <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
     <span class="tn-rail-label">Plan &amp; Billing</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="compliance" data-tn-roles="admin,level1" onclick="window.tnMncOpenCompliance()" title="ISO 27001 / NIST Readiness">
+  <button type="button" class="tn-rail-btn" data-tn-view="compliance" data-tn-roles="admin" onclick="window.tnMncOpenCompliance()" title="ISO 27001 / NIST Readiness">
     <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     <span class="tn-rail-label">Compliance Checklist</span>
   </button>
@@ -8703,6 +8703,7 @@
     }
   };
   window.tnMncOpenCompliance = function() {
+    if (typeof currentUserRole === 'function' && currentUserRole() !== 'admin') return;
     window.tnMncCloseAll(); setActiveRail('compliance');
     window.tnMncRenderCompliance();
     document.getElementById('tn-compliance-overlay').classList.add('open');
@@ -8872,6 +8873,7 @@
       filterSel.innerHTML = scope
         ? '<option value="' + esc(scope.id) + '">' + esc(scope.name) + '</option>'
         : '<option value="ALL">All Companies</option><option value="INTERNAL">Internal (ThreatNexa SOC)</option>' + companies.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+      filterSel.style.display = scope ? 'none' : '';
       if (!scope && Array.from(filterSel.options).some(o => o.value === prevF)) filterSel.value = prevF;
     }
   }
@@ -9998,6 +10000,7 @@
     if (p in PLAN_PRICES) document.getElementById('tn-bil-inr').value = PLAN_PRICES[p];
   };
   window.tnMncOpenBilling = function() {
+    if (typeof currentUserRole === 'function' && currentUserRole() !== 'admin') return;
     window.tnMncCloseAll(); setActiveRail('billing');
     document.getElementById('tn-billing-overlay').classList.add('open');
     window.tnMncRenderBilling();
@@ -10470,7 +10473,7 @@
     { label: 'Network & Port Exposure Scanner', desc: 'Inspect live TCP listening ports & risk advice', run: () => window.tnMncOpenPorts() },
     { label: 'SHA-256 File Integrity Verifier', desc: 'Verify installers against SHA256SUMS.txt locally', run: () => window.tnMncOpenHash() },
     { label: 'MITRE ATT&CK Response Playbooks', desc: 'Containment guides for SMB, RDP, Phishing & Ransomware', run: () => window.tnMncOpenPlaybooks() },
-    { label: 'ISO 27001 / NIST Compliance Checklist', desc: 'Track organizational security readiness controls', run: () => window.tnMncOpenCompliance() },
+    { label: 'ISO 27001 / NIST Compliance Checklist', desc: 'Track organizational security readiness controls', roles: ['admin'], run: () => window.tnMncOpenCompliance() },
     { label: 'Email & Domain Auth Guard', desc: 'Audit MX, SPF & DMARC spoofing protection live', run: () => window.tnMncOpenDnsGuard() },
     { label: 'Threat Intel & IOC Lookup', desc: 'Analyze IP, domain, URL, or SHA-256 hash', run: () => window.tnMncOpenIoc() },
     { label: 'Startup Persistence & Risk Audit', desc: 'Inspect Windows autostart items for suspicious commands', run: () => window.tnMncOpenStartup() },
@@ -10480,7 +10483,7 @@
     { label: 'Owner "Am I Safe?" Status Card', desc: 'Plain-English executive security snapshot for founders', run: () => window.tnMncOpenSafety() },
     { label: 'Domain, SSL & DNS Expiry Tracker', desc: 'Track renewals, SSL cert expiry & live SPF/DMARC score', run: () => window.tnMncOpenDomains() },
     { label: 'Weekly Security Digest Email', desc: 'Send 1-click executive summary email to client founder', run: () => window.tnMncOpenDigest() },
-    { label: 'Client Plan & INR Billing Card', desc: 'Track tier, seats, renewal date & payment status', run: () => window.tnMncOpenBilling() },
+    { label: 'Client Plan & INR Billing Card', desc: 'Track tier, seats, renewal date & payment status', roles: ['admin'], run: () => window.tnMncOpenBilling() },
     { label: 'Breach Exposure Pivot', desc: 'Check if email/domain appears in known public breaches', run: () => window.tnMncOpenBreach() },
     { label: 'Multi-Laptop Fleet Rollup', desc: 'View lowest-posture laptops across D1 fleet sync', run: () => window.tnMncOpenFleet() },
     { label: 'Portal Theme & Wallpaper Studio', desc: 'Set custom photo or gradient across the entire portal', run: () => window.tnMncOpenWallpaper() },
