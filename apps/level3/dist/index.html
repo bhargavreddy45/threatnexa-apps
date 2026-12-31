@@ -9173,10 +9173,32 @@
         rowsHtml += mkKv('Scope', 'Private (Internal Only — Non-Routable)');
         rowsHtml += mkKv('RFC1918 Range', rfcBlock);
         rowsHtml += mkKv('Typical Usage', netHint);
+        const matchedDev = (typeof state !== 'undefined' && Array.isArray(state.devices))
+          ? state.devices.find(d => String(d.ip || '').trim() === val)
+          : null;
+        const localHost = (typeof lastPosture !== 'undefined' && lastPosture && lastPosture.hostname) ? lastPosture.hostname : '';
+        const localUser = (typeof lastPosture !== 'undefined' && lastPosture && lastPosture.username) ? lastPosture.username : '';
+        const localOs = (typeof lastPosture !== 'undefined' && lastPosture && lastPosture.os) ? lastPosture.os : '';
+        if (matchedDev) {
+          rowsHtml += mkKv('Matched Device Name', (matchedDev.name || matchedDev.hostname || 'Endpoint') + (matchedDev.owner ? ' (' + matchedDev.owner + ')' : ''));
+          rowsHtml += mkKv('Device Status / OS', [matchedDev.status, matchedDev.os, matchedDev.dept].filter(Boolean).join(' · ') || 'Registered');
+        } else {
+          rowsHtml += mkKv('Matched Device Name', 'Not matched in ThreatNexa inventory (external/unregistered LAN host)');
+        }
+        if (localHost) {
+          rowsHtml += mkKv('Your Current Workstation', localHost + (localUser ? ' · User: ' + localUser : '') + (localOs ? ' · ' + localOs : ''));
+        }
         rowsHtml += mkKv('Network Prefix', oct[0] + '.' + oct[1] + '.' + oct[2] + '.0/24');
+        rowsHtml += mkKv('Subnet Mask', '255.255.255.0 (typical /24)');
+        rowsHtml += mkKv('Usable Host Range', oct[0] + '.' + oct[1] + '.' + oct[2] + '.1 – ' + oct[0] + '.' + oct[1] + '.' + oct[2] + '.254');
+        rowsHtml += mkKv('Broadcast Address', oct[0] + '.' + oct[1] + '.' + oct[2] + '.255');
+        rowsHtml += mkKv('Default Gateway (est.)', oct[0] + '.' + oct[1] + '.' + oct[2] + '.1');
+        rowsHtml += mkKv('IP Class / Multicast', oct[0] === 10 ? 'Class A Private' : oct[0] === 172 ? 'Class B Private' : 'Class C Private');
         rowsHtml += mkKv('Binary Octets', oct.map(n => n.toString(2).padStart(8, '0')).join('.'));
-        rowsHtml += mkKv('SOC Guidance', 'Check local DHCP lease, ARP table, or firewall logs to identify the host.');
-        rowsHtml += mkKv('Tip', 'Enter a public IP (e.g., 8.8.8.8 or 1.1.1.1) for live Country, City, ASN, ISP & PTR lookup.');
+        rowsHtml += mkKv('Hex Representation', '0x' + oct.map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase());
+        rowsHtml += mkKv('Find Device Name (CMD)', 'nslookup ' + val + '  |  ping -a ' + val + '  |  arp -a | findstr ' + val);
+        rowsHtml += mkKv('SOC Guidance', 'Cross-check DHCP leases, router client list, or ARP cache for the MAC & hostname.');
+        rowsHtml += mkKv('Public IP Tip', 'Enter a public IP (e.g., 8.8.8.8 or 1.1.1.1) for live Country, City, ASN, ISP & PTR lookup.');
         links = [];
       } else {
         summary = 'Public routable IPv4 address.';
@@ -10045,7 +10067,16 @@
       state.calls.slice(0, 10).forEach(c => items.push({ cat: 'CALLS', sev: 'info', title: 'Call: ' + (c.title || c.from || 'Security Call'), detail: c.status || 'Active / recent call', action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: c.ts || Date.now() }));
     }
     if (typeof latestUpdateInfo !== 'undefined' && latestUpdateInfo && latestUpdateInfo.tag) {
-      items.push({ cat: 'UPDATES', sev: 'ok', title: 'App Update Ready: ' + latestUpdateInfo.tag, detail: 'Click Updates & History to install latest release.', action: 'Open Updates', run: 'openUpdateModal', ts: Date.now() });
+      items.push({ cat: 'UPDATES', sev: 'ok', title: 'Update Available: ' + latestUpdateInfo.tag, detail: 'Installed v' + ((typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && lastUpdateMeta.current) || 'current') + ' → click to install latest release.', action: 'Update Now', run: 'openUpdateModal', ts: Date.now() });
+    } else if (typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && lastUpdateMeta.current) {
+      items.push({ cat: 'UPDATES', sev: 'info', title: 'Up to Date (v' + lastUpdateMeta.current + ')', detail: 'Latest release checked' + (lastUpdateMeta.date ? ' (' + lastUpdateMeta.date + ')' : '') + '. Click to view changelog or re-check.', action: 'Updates & History', run: 'openUpdateModal', ts: Date.now() - 1000 });
+    } else {
+      items.push({ cat: 'UPDATES', sev: 'info', title: 'Check for App Updates', detail: 'Verify if a newer ThreatNexa release is available on GitHub Releases.', action: 'Check Updates', run: 'openUpdateModal', ts: Date.now() - 2000 });
+    }
+    if (typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && Array.isArray(lastUpdateMeta.history)) {
+      lastUpdateMeta.history.slice(0, 4).forEach((rel, idx) => {
+        items.push({ cat: 'UPDATES', sev: 'info', title: 'Release ' + (rel.tag || ''), detail: (rel.date ? rel.date + ' · ' : '') + String(rel.notes || 'ThreatNexa Suite release.').replace(/[#*`]/g, '').slice(0, 120), action: 'View Notes', run: 'openUpdateModal', ts: rel.date ? Date.parse(rel.date) : (Date.now() - (idx + 3) * 86400000) });
+      });
     }
     const incList = (typeof loadIncidents === 'function') ? loadIncidents() : [];
     incList.filter(i => (i.severity === 'Critical' || i.severity === 'High') && i.status !== 'Resolved' && i.status !== 'Closed').forEach(i => {
@@ -10094,6 +10125,9 @@
     document.getElementById('tn-notif-overlay').classList.add('open');
     window.tnMncRenderNotifications('ALL');
     window.tnMncUpdateNotifBadge();
+    if (typeof checkForAppUpdates === 'function' && (typeof lastUpdateMeta === 'undefined' || !lastUpdateMeta || !lastUpdateMeta.history || !lastUpdateMeta.history.length)) {
+      checkForAppUpdates(true, true).then(() => { window.tnMncRenderNotifications('ALL'); window.tnMncUpdateNotifBadge(); }).catch(() => {});
+    }
   };
   setTimeout(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 1800);
   setInterval(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 25000);
