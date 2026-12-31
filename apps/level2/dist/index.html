@@ -3123,7 +3123,15 @@
           return;
         }
       }
-      showToast('No matching Windows installer found in this release yet — check again in a minute.', 'warning');
+      const relUrl = latestUpdateInfo.htmlUrl || 'https://github.com/bhargavreddy45/threatnexa-apps/releases/latest';
+      showToast('Opening GitHub Releases page so you can download ' + (latestUpdateInfo.tag || 'the latest installer') + ' directly.', 'info');
+      try {
+        if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+          await window.__TAURI__.core.invoke('open_external_url', { url: relUrl }).catch(() => window.open(relUrl, '_blank'));
+        } else {
+          window.open(relUrl, '_blank');
+        }
+      } catch (e) { window.open(relUrl, '_blank'); }
     };
 
     window.handleUpdateButtonClick = window.openUpdateModal;

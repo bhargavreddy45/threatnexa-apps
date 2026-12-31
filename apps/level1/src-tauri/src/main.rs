@@ -318,7 +318,22 @@ try {
     }
     if ($history.Count -gt 0) {
       $latest = $history[0]
-      @{ current = $env:TN_CUR_VER; tag = $latest.tag; name = $latest.name; date = $latest.date; notes = $latest.notes; htmlUrl = ('https://github.com/bhargavreddy45/threatnexa-apps/releases/tag/' + $latest.tag); runStatus = ''; assets = @(); history = $history; checkFailed = $false; source = 'atom' } | ConvertTo-Json -Depth 5 -Compress
+      $assets = @()
+      try {
+        $eaUrl = 'https://github.com/bhargavreddy45/threatnexa-apps/releases/expanded_assets/' + $latest.tag
+        $eaRes = Invoke-WebRequest -Uri $eaUrl -Headers @{ 'User-Agent' = 'ThreatNexa-Updater' } -TimeoutSec 12 -UseBasicParsing
+        $matches = [regex]::Matches([string]$eaRes.Content, 'href="(/bhargavreddy45/threatnexa-apps/releases/download/[^"]+\.(?:msi|exe|dmg))"', 'IgnoreCase')
+        $seen = @{}
+        foreach ($m in $matches) {
+          $relPath = $m.Groups[1].Value
+          $fname = ($relPath -split '/')[-1]
+          if (-not $seen.ContainsKey($fname)) {
+            $seen[$fname] = $true
+            $assets += @{ name = $fname; url = ('https://github.com' + $relPath) }
+          }
+        }
+      } catch {}
+      @{ current = $env:TN_CUR_VER; tag = $latest.tag; name = $latest.name; date = $latest.date; notes = $latest.notes; htmlUrl = ('https://github.com/bhargavreddy45/threatnexa-apps/releases/tag/' + $latest.tag); runStatus = ''; assets = $assets; history = $history; checkFailed = $false; source = 'atom' } | ConvertTo-Json -Depth 5 -Compress
     } else {
       throw 'No entries in releases feed'
     }
