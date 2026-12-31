@@ -1,9 +1,0 @@
-C:\Users\reddy\Downloads\threatnexa-soc24-push\apps\level2\src-tauri\target\release\build\webview2-com-sys/7534652b097ca194\out\webview2_com_sys-7534652b097ca194.d: C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\lib.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\declared_interfaces.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\bindings.rs
-
-C:\Users\reddy\Downloads\threatnexa-soc24-push\apps\level2\src-tauri\target\release\build\webview2-com-sys/7534652b097ca194\out\libwebview2_com_sys-7534652b097ca194.rlib: C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\lib.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\declared_interfaces.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\bindings.rs
-
-C:\Users\reddy\Downloads\threatnexa-soc24-push\apps\level2\src-tauri\target\release\build\webview2-com-sys/7534652b097ca194\out\libwebview2_com_sys-7534652b097ca194.rmeta: C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\lib.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\declared_interfaces.rs C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\bindings.rs
-
-C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\lib.rs:
-C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\declared_interfaces.rs:
-C:\Users\reddy\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\webview2-com-sys-0.39.1\src\bindings.rs:

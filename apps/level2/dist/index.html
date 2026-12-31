@@ -578,7 +578,9 @@
     body.tn-logged-out #side-chat-backdrop {
       display: none !important;
     }
-    body.tn-logged-out {
+    body.tn-logged-out,
+    body.tn-logged-out.tn-rail-mounted,
+    body.tn-logged-out.tn-rail-mounted.tn-rail-expanded {
       padding-left: 0 !important;
       padding-top: 0 !important;
     }
@@ -3482,14 +3484,19 @@
         }
       }
 
-      const rate = workDays ? Math.round(((cntPresent + cntRemote) / workDays) * 100) : 0;
+      const attendedUnits = cntPresent + cntRemote;
+      const rate = workDays ? Math.round((attendedUnits / workDays) * 1000) / 10 : 0;
+      const tier = rate >= 95 ? ['EXCELLENT', 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40', '#10b981']
+        : rate >= 85 ? ['GOOD', 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40', '#06b6d4']
+        : rate >= 75 ? ['WATCH', 'bg-amber-500/20 text-amber-300 border-amber-400/40', '#f59e0b']
+        : ['CRITICAL', 'bg-rose-500/20 text-rose-300 border-rose-400/40', '#ef4444'];
       if (statsEl) {
         statsEl.innerHTML = `
-          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] uppercase font-semibold text-slate-400">Working Days</p><p class="text-base font-extrabold text-slate-900">${workDays}</p></div>
+          <div class="p-2.5 rounded-xl bg-slate-50 border border-slate-200"><p class="text-[10px] uppercase font-semibold text-slate-400">Working Days (Mon–Fri)</p><p class="text-base font-extrabold text-slate-900">${workDays}</p></div>
           <div class="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200"><p class="text-[10px] uppercase font-semibold text-emerald-700">Present (Office)</p><p class="text-base font-extrabold text-emerald-800">${cntPresent}</p></div>
           <div class="p-2.5 rounded-xl bg-indigo-50 border border-indigo-200"><p class="text-[10px] uppercase font-semibold text-indigo-700">Remote / WFH</p><p class="text-base font-extrabold text-indigo-800">${cntRemote}</p></div>
           <div class="p-2.5 rounded-xl bg-rose-50 border border-rose-200"><p class="text-[10px] uppercase font-semibold text-rose-700">Absent / Leave</p><p class="text-base font-extrabold text-rose-800">${cntAbsent}</p></div>
-          <div class="p-2.5 rounded-xl bg-slate-900 text-white"><p class="text-[10px] uppercase font-semibold text-slate-300">Attendance %</p><p class="text-base font-extrabold">${rate}%</p></div>
+          <div class="p-2.5 rounded-xl bg-slate-900 text-white"><div class="flex items-center justify-between gap-1"><p class="text-[10px] uppercase font-semibold text-slate-300">Attendance %</p><span class="px-1.5 py-0.5 rounded border text-[9px] font-bold ${tier[1]}">${tier[0]}</span></div><p class="text-base font-extrabold">${rate.toFixed(1)}%</p><div class="w-full h-1.5 bg-slate-700 rounded-full mt-1 overflow-hidden"><div style="width:${Math.min(100, rate)}%;height:100%;background:${tier[2]};border-radius:999px;"></div></div><p class="text-[9px] text-slate-400 mt-1">${attendedUnits}/${workDays} days · Target ≥90%</p></div>
         `;
       }
 
@@ -7106,6 +7113,7 @@
     <button type="button" id="tn-engine-pill" class="tn-top-pill" style="cursor:pointer;" onclick="window.tnMncToggleEngine()" title="Click to Pause/Resume live background security engine"><span id="tn-engine-dot" class="tn-dot"></span><span id="tn-engine-txt">Services: Starting</span></button>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
+    <button type="button" id="tn-notif-btn" class="tn-top-pill" style="cursor:pointer;position:relative;" onclick="window.tnMncOpenNotifications()" title="Notifications: Meetings, Calls, Updates &amp; High Alerts">&#128276; <span id="tn-notif-badge" style="padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;margin-left:2px;display:none;">0</span></button>
     <button type="button" id="tn-mnc-score-pill" class="tn-top-pill" style="cursor:pointer;" onclick="window.tnMncOpenPosture()" title="Click to run live posture check">Posture: --</button>
     <button type="button" class="tn-top-search" onclick="window.tnMncToggleCmd(true)">
       <span>Search commands...</span>
@@ -7300,11 +7308,20 @@
       <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
     </div>
     <div style="margin-top:16px;padding:14px;border-radius:10px;background:#0b1120;border:1px solid var(--tn-border);display:flex;flex-direction:column;gap:10px;">
-      <label style="font-size:12px;color:#94a3b8;">Select file (.msi, .exe, .zip, .pdf, etc.):</label>
+      <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#67e8f9;">Generate SHA-256 from Text or String</div>
+      <textarea id="tn-hash-text" rows="2" class="tn-input" placeholder="Paste text, password, token check, or config snippet to generate SHA-256..." oninput="window.tnMncComputeTextHash()"></textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncComputeTextHash()">Generate Text SHA-256</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCopyHash()">Copy Generated Hash</button>
+      </div>
+      <div style="border-top:1px solid var(--tn-border);padding-top:10px;margin-top:2px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#67e8f9;">Or Compute &amp; Verify File</div>
       <input id="tn-hash-file" type="file" class="tn-input" onchange="window.tnMncComputeHash()" />
-      <label style="font-size:12px;color:#94a3b8;margin-top:4px;">Expected SHA-256 checksum (optional, from SHA256SUMS.txt):</label>
+      <label style="font-size:12px;color:#94a3b8;margin-top:2px;">Expected SHA-256 checksum (optional, from SHA256SUMS.txt):</label>
       <input id="tn-hash-expected" type="text" class="tn-input" placeholder="Paste expected 64-character hex SHA-256 hash..." oninput="window.tnMncCompareHash()" />
-      <button type="button" class="tn-btn-primary" style="align-self:flex-start;" onclick="window.tnMncComputeHash()">Compute SHA-256</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncComputeHash()">Compute File SHA-256</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCopyHashLine()">Copy SHA256SUMS Line</button>
+      </div>
     </div>
     <div id="tn-hash-result" style="margin-top:14px;font-size:12.5px;color:#cbd5e1;"></div>
   </div>
@@ -7568,6 +7585,31 @@
 </div>
 
 <!-- Owner "Am I Safe?" Plain-English Executive Card -->
+
+<!-- Categorized Notifications Center Drawer -->
+<div id="tn-notif-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+      <div>
+        <strong style="font-size:17px;">Notifications Center</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Live feed for Meetings, Calls, App Updates &amp; High-Level Alerts</div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncMarkAllNotifRead()">Mark All Read</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('ALL')">All</button>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('MEETINGS')">Meetings</button>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('CALLS')">Calls</button>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('UPDATES')">Updates</button>
+      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('ALERTS')">High Alerts</button>
+    </div>
+    <div id="tn-notif-list" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
+  </div>
+</div>
+
 <div id="tn-safety-overlay" class="tn-mnc-overlay" onclick="if(event.target===this)window.tnMncCloseAll()">
   <div class="tn-mnc-dialog" style="max-width:760px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tn-border);">
@@ -8294,6 +8336,7 @@
     window.tnMncCloseAll(); setActiveRail('hash');
     document.getElementById('tn-hash-overlay').classList.add('open');
   };
+  let lastHashLabel = '';
   window.tnMncCompareHash = function() {
     const out = document.getElementById('tn-hash-result');
     if (!lastComputedHash || !out) return;
@@ -8301,10 +8344,42 @@
     let verdict = '';
     if (expected && /^[a-f0-9]{64}$/.test(expected)) {
       verdict = expected === lastComputedHash
-        ? '<div class="tn-mnc-badge-ok" style="margin-top:8px;">VERIFIED MATCH — File integrity confirmed.</div>'
-        : '<div class="tn-mnc-badge-crit" style="margin-top:8px;">HASH MISMATCH — Do NOT install or run this file.</div>';
+        ? '<div class="tn-mnc-badge-ok" style="margin-top:8px;">VERIFIED MATCH — Integrity confirmed.</div>'
+        : '<div class="tn-mnc-badge-crit" style="margin-top:8px;">HASH MISMATCH — Do NOT trust or run this item.</div>';
+    } else if (expected) {
+      verdict = '<div class="tn-mnc-badge-warn" style="margin-top:8px;">Expected hash should be 64 hex characters.</div>';
     }
-    out.innerHTML = '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Computed SHA-256</div><div style="font-family:monospace;font-size:12px;word-break:break-all;margin-top:4px;color:#67e8f9;">' + esc(lastComputedHash) + '</div>' + verdict + '</div>';
+    out.innerHTML = '<div class="tn-mnc-tile">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
+        '<div style="font-size:11px;color:#94a3b8;">Computed SHA-256' + (lastHashLabel ? ' · ' + esc(lastHashLabel) : '') + '</div>' +
+        '<button type="button" class="tn-btn-ghost" style="padding:3px 8px;font-size:11px;" onclick="window.tnMncCopyHash()">Copy</button>' +
+      '</div>' +
+      '<div style="font-family:monospace;font-size:12px;word-break:break-all;margin-top:6px;color:#67e8f9;user-select:all;">' + esc(lastComputedHash) + '</div>' +
+      verdict + '</div>';
+  };
+  window.tnMncCopyHash = async function() {
+    if (!lastComputedHash) { if (typeof showToast === 'function') showToast('Generate a hash first.', 'warning'); return; }
+    try { await navigator.clipboard.writeText(lastComputedHash); if (typeof showToast === 'function') showToast('SHA-256 hash copied!', 'success'); } catch (_) {}
+  };
+  window.tnMncCopyHashLine = async function() {
+    if (!lastComputedHash) { if (typeof showToast === 'function') showToast('Generate a hash first.', 'warning'); return; }
+    const line = lastComputedHash + '  ' + (lastHashLabel || 'input.txt');
+    try { await navigator.clipboard.writeText(line); if (typeof showToast === 'function') showToast('Copied SHA256SUMS line!', 'success'); } catch (_) {}
+  };
+  window.tnMncComputeTextHash = async function() {
+    const inp = document.getElementById('tn-hash-text');
+    const out = document.getElementById('tn-hash-result');
+    const txt = inp ? String(inp.value || '') : '';
+    if (!txt) { if (out) out.textContent = 'Enter text or select a file to generate its SHA-256 hash.'; return; }
+    try {
+      const buf = new TextEncoder().encode(txt);
+      const digest = await crypto.subtle.digest('SHA-256', buf);
+      lastComputedHash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      lastHashLabel = 'text (' + txt.length + ' chars)';
+      window.tnMncCompareHash();
+    } catch (e) {
+      if (out) out.innerHTML = '<div class="tn-mnc-badge-crit">Hash failed: ' + esc(e) + '</div>';
+    }
   };
   window.tnMncComputeHash = async function() {
     const inp = document.getElementById('tn-hash-file');
@@ -8315,6 +8390,7 @@
       const buf = await file.arrayBuffer();
       const digest = await crypto.subtle.digest('SHA-256', buf);
       lastComputedHash = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+      lastHashLabel = file.name + ' (' + Math.round(file.size / 1024) + ' KB)';
       window.tnMncCompareHash();
       await window.tnMncAudit('SHA256_VERIFY', file.name, 'COMPUTED');
     } catch (e) {
@@ -8524,21 +8600,36 @@
       return src.map(c => ({ id: String(c.id || c.name), name: String(c.name || c.id || 'Client') }));
     } catch (_) { return []; }
   }
+  function getActiveCompanyScope() {
+    const role = currentUserRole();
+    if (role === 'admin') return null;
+    if (typeof state !== 'undefined' && state.selectedClientId) {
+      const c = (state.clients || []).find(x => x.id === state.selectedClientId);
+      return { id: state.selectedClientId, name: c ? c.name : state.selectedClientId };
+    }
+    if (typeof state !== 'undefined' && Array.isArray(state.clients) && state.clients.length) {
+      return { id: state.clients[0].id, name: state.clients[0].name };
+    }
+    return { id: 'INTERNAL', name: 'My Company' };
+  }
   function refreshCompanySelectors() {
-    const companies = getKnownCompanies();
+    const scope = getActiveCompanyScope();
+    const companies = scope ? [scope] : getKnownCompanies();
     const createSel = document.getElementById('tn-meet-company');
     const filterSel = document.getElementById('tn-meet-filter-company');
     if (createSel) {
       const prev = createSel.value;
-      createSel.innerHTML = '<option value="INTERNAL">Internal (ThreatNexa SOC)</option>' +
-        companies.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
-      if (prev && Array.from(createSel.options).some(o => o.value === prev)) createSel.value = prev;
+      createSel.innerHTML = scope
+        ? '<option value="' + esc(scope.id) + '">' + esc(scope.name) + '</option>'
+        : '<option value="INTERNAL">Internal (ThreatNexa SOC)</option>' + companies.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+      if (!scope && prev && Array.from(createSel.options).some(o => o.value === prev)) createSel.value = prev;
     }
     if (filterSel) {
       const prevF = filterSel.value || 'ALL';
-      filterSel.innerHTML = '<option value="ALL">All Companies</option><option value="INTERNAL">Internal (ThreatNexa SOC)</option>' +
-        companies.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
-      if (Array.from(filterSel.options).some(o => o.value === prevF)) filterSel.value = prevF;
+      filterSel.innerHTML = scope
+        ? '<option value="' + esc(scope.id) + '">' + esc(scope.name) + '</option>'
+        : '<option value="ALL">All Companies</option><option value="INTERNAL">Internal (ThreatNexa SOC)</option>' + companies.map(c => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('');
+      if (!scope && Array.from(filterSel.options).some(o => o.value === prevF)) filterSel.value = prevF;
     }
   }
   window.tnMncCreateMeeting = async function() {
@@ -8621,9 +8712,13 @@
   window.tnMncRenderMeetings = function() {
     const el = document.getElementById('tn-meetings-list');
     if (!el) return;
+    const scope = getActiveCompanyScope();
     const filterSel = document.getElementById('tn-meet-filter-company');
-    const activeComp = filterSel ? filterSel.value : 'ALL';
-    const list = loadMeetings().filter(m => activeComp === 'ALL' || (m.companyId || 'INTERNAL') === activeComp);
+    const activeComp = scope ? scope.id : (filterSel ? filterSel.value : 'ALL');
+    const list = loadMeetings().filter(m => {
+      if (scope) return (m.companyId === scope.id) || (scope.name && m.companyName && m.companyName.toLowerCase() === scope.name.toLowerCase());
+      return activeComp === 'ALL' || (m.companyId || 'INTERNAL') === activeComp;
+    });
     const role = currentUserRole();
     if (!list.length) {
       el.innerHTML = '<div style="padding:20px;text-align:center;color:#94a3b8;border:1px dashed #334155;border-radius:10px;">No meetings for this company yet. Pick a company &amp; roles above, then click Create &amp; Start.</div>';
@@ -9001,32 +9096,112 @@
     const body = document.getElementById('tn-ioc-body');
     if (!val) { body.innerHTML = '<div class="tn-mnc-badge-warn">Enter an IP, domain, URL, or file hash.</div>'; return; }
     const kind = classifyIoc(val);
-    let extra = '';
-    let links = [];
     const q = encodeURIComponent(val);
+    body.innerHTML = '<div class="tn-mnc-tile" style="color:#94a3b8;">Collecting full live intelligence for <strong>' + esc(val) + '</strong>...</div>';
+    let rowsHtml = '';
+    let summary = '';
+    let links = [];
+
+    const mkKv = (k, v) => v ? '<div style="display:flex;justify-content:space-between;gap:12px;padding:5px 0;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;"><span style="color:#94a3b8;flex-shrink:0;">' + esc(k) + '</span><span style="color:#e2e8f0;font-family:monospace;text-align:right;word-break:break-all;">' + esc(String(v)) + '</span></div>' : '';
+
     if (kind === 'IPv4 Address') {
-      extra = isPrivateIp(val) ? 'Private / RFC1918 internal IP address.' : 'Public routable IPv4 address.';
       links = [
         ['VirusTotal', 'https://www.virustotal.com/gui/ip-address/' + q],
         ['AbuseIPDB', 'https://www.abuseipdb.com/check/' + q],
         ['Shodan', 'https://www.shodan.io/host/' + q],
+        ['GreyNoise', 'https://viz.greynoise.io/ip/' + q],
+        ['Censys', 'https://search.censys.io/hosts/' + q],
       ];
+      if (isPrivateIp(val)) {
+        summary = 'Private / RFC1918 internal IP address (not routable on the public internet).';
+      } else {
+        summary = 'Public routable IPv4 address.';
+        try {
+          const r = await fetch('https://ipwho.is/' + q);
+          const geo = await r.json();
+          if (geo && geo.success !== false) {
+            rowsHtml += mkKv('Country / Region', [geo.country, geo.region, geo.city].filter(Boolean).join(', '));
+            rowsHtml += mkKv('ASN', geo.connection && geo.connection.asn ? 'AS' + geo.connection.asn : '');
+            rowsHtml += mkKv('ISP', geo.connection && geo.connection.isp);
+            rowsHtml += mkKv('Organization', geo.connection && geo.connection.org);
+            rowsHtml += mkKv('Domain', geo.connection && geo.connection.domain);
+            rowsHtml += mkKv('Coordinates', (geo.latitude && geo.longitude) ? geo.latitude + ', ' + geo.longitude : '');
+            rowsHtml += mkKv('Timezone', geo.timezone && geo.timezone.id);
+            rowsHtml += mkKv('Postal', geo.postal);
+            if (geo.security) {
+              rowsHtml += mkKv('VPN / Proxy / Tor', [geo.security.vpn?'VPN':'', geo.security.proxy?'Proxy':'', geo.security.tor?'Tor':'', geo.security.hosting?'Hosting':''].filter(Boolean).join(', ') || 'None flagged');
+            }
+          }
+        } catch (_) {}
+        try {
+          const rev = val.split('.').reverse().join('.') + '.in-addr.arpa';
+          const ptr = await dohQuery(rev, 'PTR');
+          if (ptr.length) rowsHtml += mkKv('Reverse DNS (PTR)', ptr.join(', '));
+        } catch (_) {}
+      }
     } else if (kind === 'Domain') {
+      const dom = val.toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
       links = [
-        ['VirusTotal', 'https://www.virustotal.com/gui/domain/' + q],
-        ['URLScan.io', 'https://urlscan.io/search/#' + q],
-        ['Shodan', 'https://www.shodan.io/search?query=' + q],
+        ['VirusTotal', 'https://www.virustotal.com/gui/domain/' + encodeURIComponent(dom)],
+        ['URLScan.io', 'https://urlscan.io/search/#' + encodeURIComponent(dom)],
+        ['Shodan', 'https://www.shodan.io/search?query=' + encodeURIComponent(dom)],
+        ['Censys', 'https://search.censys.io/search?resource=hosts&q=' + encodeURIComponent(dom)],
+        ['crt.sh Certs', 'https://crt.sh/?q=%25.' + encodeURIComponent(dom)],
       ];
+      summary = 'Full DNS, Email Auth & RDAP intelligence snapshot.';
+      const [aR, aaaaR, mxR, txtR, nsR, cnameR, dmarcR] = await Promise.all([
+        dohQuery(dom, 'A').catch(() => []),
+        dohQuery(dom, 'AAAA').catch(() => []),
+        dohQuery(dom, 'MX').catch(() => []),
+        dohQuery(dom, 'TXT').catch(() => []),
+        dohQuery(dom, 'NS').catch(() => []),
+        dohQuery(dom, 'CNAME').catch(() => []),
+        dohQuery('_dmarc.' + dom, 'TXT').catch(() => []),
+      ]);
+      const spf = txtR.find(t => /v=spf1/i.test(t)) || 'MISSING';
+      const dmarc = dmarcR.find(t => /v=dmarc1/i.test(t)) || 'MISSING';
+      rowsHtml += mkKv('A (IPv4)', aR.join(', ') || 'None');
+      rowsHtml += mkKv('AAAA (IPv6)', aaaaR.join(', ') || 'None');
+      rowsHtml += mkKv('MX (Mail)', mxR.join(' | ') || 'None');
+      rowsHtml += mkKv('NS (Nameservers)', nsR.join(', ') || 'None');
+      if (cnameR.length) rowsHtml += mkKv('CNAME', cnameR.join(', '));
+      rowsHtml += mkKv('SPF Record', spf);
+      rowsHtml += mkKv('DMARC Record', dmarc);
+      if (aR[0] && !isPrivateIp(aR[0])) {
+        try {
+          const g = await (await fetch('https://ipwho.is/' + encodeURIComponent(aR[0]))).json();
+          if (g && g.success !== false) {
+            rowsHtml += mkKv('Hosting IP Geo', [g.city, g.country].filter(Boolean).join(', '));
+            rowsHtml += mkKv('Hosting ASN / ISP', [g.connection && g.connection.asn ? 'AS' + g.connection.asn : '', g.connection && g.connection.isp].filter(Boolean).join(' · '));
+          }
+        } catch (_) {}
+      }
       try {
-        const aRecs = await dohQuery(val, 'A');
-        extra = aRecs.length ? 'DNS A Records: ' + aRecs.join(', ') : 'No DNS A records resolved.';
+        const rd = await fetch('https://rdap.org/domain/' + encodeURIComponent(dom));
+        if (rd.ok) {
+          const rj = await rd.json();
+          const regEv = (rj.events || []).find(e => e.eventAction === 'registration');
+          const expEv = (rj.events || []).find(e => e.eventAction === 'expiration');
+          const updEv = (rj.events || []).find(e => e.eventAction === 'last changed');
+          const registrar = ((rj.entities || []).find(e => (e.roles || []).includes('registrar')) || {}).vcardArray;
+          let regName = '';
+          if (Array.isArray(registrar) && Array.isArray(registrar[1])) {
+            const fn = registrar[1].find(x => x[0] === 'fn');
+            if (fn) regName = fn[3] || '';
+          }
+          rowsHtml += mkKv('Registrar', regName);
+          rowsHtml += mkKv('Created', regEv ? String(regEv.eventDate).slice(0, 10) : '');
+          rowsHtml += mkKv('Expires', expEv ? String(expEv.eventDate).slice(0, 10) : '');
+          rowsHtml += mkKv('Updated', updEv ? String(updEv.eventDate).slice(0, 10) : '');
+          rowsHtml += mkKv('Status', (rj.status || []).join(', '));
+        }
       } catch (_) {}
     } else if (kind === 'SHA-256 Hash' || kind === 'MD5 Hash') {
-      links = [['VirusTotal File Report', 'https://www.virustotal.com/gui/file/' + q]];
-      extra = 'Cryptographic file digest ready for reputation lookup.';
+      links = [['VirusTotal File Report', 'https://www.virustotal.com/gui/file/' + q], ['MalwareBazaar', 'https://bazaar.abuse.ch/browse.php?search=' + q]];
+      summary = 'Cryptographic file digest ready for reputation verification.';
     } else if (kind === 'URL') {
       links = [['URLScan.io', 'https://urlscan.io/search/#' + q], ['VirusTotal', 'https://www.virustotal.com/gui/search/' + q]];
-      extra = 'Inspect URL in sandboxed browser before opening.';
+      summary = 'Inspect URL in a sandboxed browser before opening.';
     }
     await window.tnMncAudit('IOC_LOOKUP', kind + ': ' + val.slice(0, 64), 'ANALYZED');
     const linkBtns = links.map(([name, url]) => '<button type="button" class="tn-btn-ghost" data-ext="' + esc(url) + '" onclick="const inv=window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke:null;if(inv){inv(\'open_external\',{url:this.dataset.ext}).catch(()=>window.open(this.dataset.ext,\'_blank\'));}else{window.open(this.dataset.ext,\'_blank\');}">' + esc(name) + ' &#8599;</button>').join(' ');
@@ -9035,7 +9210,8 @@
         '<div><span style="font-size:10.5px;text-transform:uppercase;color:#67e8f9;font-weight:700;">' + esc(kind) + '</span><div style="font-family:monospace;font-size:13px;word-break:break-all;margin-top:2px;">' + esc(val) + '</div></div>' +
         '<button type="button" class="tn-btn-primary" data-case-title="' + esc('IOC Investigation (' + kind + '): ' + val) + '" onclick="window.tnMncQuickCase(this.dataset.caseTitle,\'High\')">Create Case</button>' +
       '</div>' +
-      (extra ? '<div style="margin-top:8px;font-size:12px;color:#cbd5e1;">' + esc(extra) + '</div>' : '') +
+      (summary ? '<div style="margin-top:8px;font-size:12px;color:#94a3b8;">' + esc(summary) + '</div>' : '') +
+      (rowsHtml ? '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#020617;border:1px solid rgba(148,163,184,0.16);">' + rowsHtml + '</div>' : '') +
       '<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;">' + linkBtns + '</div></div>';
   };
 
@@ -9355,8 +9531,7 @@
     if (!body) return;
     const score = lastPosture && typeof lastPosture.score === 'number' ? lastPosture.score : 80;
     const grade = (lastPosture && lastPosture.grade) || (score >= 90 ? 'A' : score >= 75 ? 'B' : score >= 55 ? 'C' : 'D');
-    let incList = [];
-    try { incList = JSON.parse(localStorage.getItem('tn_mnc_incidents_v1') || '[]'); } catch (_) {}
+    const incList = (typeof loadIncidents === 'function') ? loadIncidents() : [];
     const openInc = incList.filter(i => i.status !== 'Resolved' && i.status !== 'Closed');
     const critHigh = openInc.filter(i => i.severity === 'Critical' || i.severity === 'High');
     const doms = loadDomains();
@@ -9379,10 +9554,10 @@
         '<div><div style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:' + status[1] + ';font-weight:700;">Current Business Safety Status</div><div style="font-size:26px;font-weight:800;color:#f8fafc;margin-top:2px;">' + status[0] + '</div><div style="font-size:13px;color:#cbd5e1;margin-top:4px;">' + esc(status[3]) + '</div></div>' +
         '<div style="text-align:right;"><div style="font-size:11px;color:#94a3b8;">Laptop Score</div><div style="font-size:32px;font-weight:800;color:' + status[1] + ';">' + score + '</div></div>' +
       '</div>' +
-      '<div class="tn-mnc-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:12px;">' +
+      '<div class="tn-mnc-grid" style="grid-template-columns:repeat(4,minmax(0,1fr));margin-top:12px;">' +
         '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Open Incidents</div><div style="font-size:22px;font-weight:800;">' + openInc.length + '</div><div style="font-size:11px;color:#fca5a5;">' + critHigh.length + ' Critical/High</div></div>' +
         '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Tracked Domains</div><div style="font-size:22px;font-weight:800;">' + doms.length + '</div><div style="font-size:11px;color:#fbbf24;">' + expSoon.length + ' due &le;30d</div></div>' +
-        '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Catalog Services</div><div style="font-size:22px;font-weight:800;">19</div><div style="font-size:11px;color:#6ee7b7;">Enterprise Suite</div></div>' +
+        '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Catalog Services</div><div style="font-size:22px;font-weight:800;">23</div><div style="font-size:11px;color:#6ee7b7;">Enterprise Suite</div></div>' + '<div class="tn-mnc-tile"><div style="font-size:11px;color:#94a3b8;">Active Grade</div><div style="font-size:22px;font-weight:800;color:' + status[1] + ';">' + esc(grade) + '</div><div style="font-size:11px;color:#cbd5e1;">' + score + '/100 score</div></div>' +
       '</div>' +
       '<div class="tn-mnc-tile" style="margin-top:12px;"><div style="font-weight:700;font-size:13px;margin-bottom:6px;">What This Means Today</div><ul style="margin:0 0 0 18px;padding:0;display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:#cbd5e1;">' + bullets.map(b => '<li>' + esc(b) + '</li>').join('') + '</ul></div>' +
       '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">' +
@@ -9585,6 +9760,7 @@
     const val = String(document.getElementById('tn-breach-input').value || '').trim();
     const body = document.getElementById('tn-breach-body');
     if (!val) { body.innerHTML = '<div class="tn-mnc-badge-warn">Enter an email address or company domain.</div>'; return; }
+    const isEmail = val.includes('@');
     const q = encodeURIComponent(val);
     const links = [
       ['Have I Been Pwned', 'https://haveibeenpwned.com/account/' + q],
@@ -9592,10 +9768,63 @@
       ['IntelX Search', 'https://intelx.io/?s=' + q],
       ['DeHashed', 'https://www.dehashed.com/search?query=' + q]
     ];
+    body.innerHTML = '<div class="tn-mnc-tile" style="color:#94a3b8;">Checking live public breach &amp; exposure records for <strong>' + esc(val) + '</strong>...</div>';
+    let reportHtml = '';
+    let statusBadge = '<span class="tn-mnc-badge-warn">Verify via external databases below</span>';
+
+    if (isEmail) {
+      try {
+        const res = await fetch('https://api.xposedornot.com/v1/check-email/' + q);
+        if (res.status === 404) {
+          statusBadge = '<span class="tn-mnc-badge-ok">No Public Breaches Found (XposedOrNot)</span>';
+          reportHtml = '<div style="font-size:12px;color:#86efac;margin-top:8px;">This email was not found in the XposedOrNot public breach corpus. Still confirm with HIBP below for recent dumps.</div>';
+        } else if (res.ok) {
+          const data = await res.json();
+          const list = Array.isArray(data.breaches) ? data.breaches.flat() : [];
+          if (list.length) {
+            statusBadge = '<span class="tn-mnc-badge-crit">Exposed in ' + list.length + ' Public Breach(es)</span>';
+            reportHtml = '<div style="margin-top:10px;padding:10px;border-radius:10px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.35);font-size:12px;">' +
+              '<div style="font-weight:700;color:#fca5a5;margin-bottom:6px;">Reported Breaches:</div>' +
+              '<div style="display:flex;flex-wrap:wrap;gap:6px;">' + list.map(b => '<span style="padding:3px 8px;border-radius:6px;background:rgba(15,23,42,0.85);border:1px solid rgba(248,113,113,0.4);color:#fecaca;font-family:monospace;">' + esc(String(b)) + '</span>').join('') + '</div>' +
+              '<div style="margin-top:8px;color:#e2e8f0;">Immediate steps: 1) Reset password using Password Hygiene, 2) Turn on MFA, 3) Sign out of all active sessions, 4) Create a Remediation Case below.</div>' +
+            '</div>';
+          } else {
+            statusBadge = '<span class="tn-mnc-badge-ok">No Public Breaches Found (XposedOrNot)</span>';
+          }
+        }
+      } catch (_) {
+        reportHtml = '<div style="font-size:11.5px;color:#94a3b8;margin-top:8px;">Live API check could not be reached from this network. Use the verified external buttons below.</div>';
+      }
+    } else {
+      const dom = val.toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
+      try {
+        const [mxR, txtR, dmarcR] = await Promise.all([
+          dohQuery(dom, 'MX').catch(() => []),
+          dohQuery(dom, 'TXT').catch(() => []),
+          dohQuery('_dmarc.' + dom, 'TXT').catch(() => []),
+        ]);
+        const spfOk = txtR.some(t => /v=spf1/i.test(t));
+        const dmarcRec = dmarcR.find(t => /v=dmarc1/i.test(t)) || '';
+        const dmarcStrong = /p=(reject|quarantine)/i.test(dmarcRec);
+        statusBadge = (spfOk && dmarcStrong)
+          ? '<span class="tn-mnc-badge-ok">Domain Spoofing Protection Active</span>'
+          : '<span class="tn-mnc-badge-warn">Domain Exposure Hardening Recommended</span>';
+        reportHtml = '<div style="margin-top:10px;padding:10px;border-radius:10px;background:#020617;border:1px solid rgba(148,163,184,0.2);font-size:12px;display:flex;flex-direction:column;gap:4px;">' +
+          '<div>MX Records: <strong>' + esc(mxR.length ? mxR.length + ' configured' : 'Missing') + '</strong></div>' +
+          '<div>SPF Record: <strong style="color:' + (spfOk ? '#86efac' : '#fca5a5') + ';">' + (spfOk ? 'Present' : 'Missing') + '</strong></div>' +
+          '<div>DMARC Policy: <strong style="color:' + (dmarcStrong ? '#86efac' : '#fcd34d') + ';">' + esc(dmarcRec ? (dmarcStrong ? 'Enforced (' + dmarcRec.slice(0, 48) + ')' : 'Weak (p=none) — Upgrade to quarantine/reject') : 'Missing') + '</strong></div>' +
+          '<div style="color:#94a3b8;margin-top:4px;">Use HIBP / IntelX / DeHashed below to check leaked employee credentials for this domain.</div>' +
+        '</div>';
+      } catch (_) {}
+    }
+
     await window.tnMncAudit('BREACH_EXPOSURE_PIVOT', val.slice(0, 80), 'CHECKED');
-    body.innerHTML = '<div class="tn-mnc-tile"><div style="font-weight:700;margin-bottom:6px;">Lookup Ready: ' + esc(val) + '</div>' +
-      '<div style="font-size:12px;color:#94a3b8;margin-bottom:10px;">If any account appears in a breach, reset the password immediately using Offline Password Hygiene and enable MFA.</div>' +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+    body.innerHTML = '<div class="tn-mnc-tile">' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px;">' +
+        '<div style="font-weight:700;">' + esc(val) + '</div>' + statusBadge +
+      '</div>' +
+      reportHtml +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">' +
         links.map(([n, u]) => '<button type="button" class="tn-btn-ghost" data-ext="' + esc(u) + '" onclick="const inv=window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke:null;if(inv){inv(\'open_external\',{url:this.dataset.ext}).catch(()=>window.open(this.dataset.ext,\'_blank\'));}else{window.open(this.dataset.ext,\'_blank\');}">' + esc(n) + ' &#8599;</button>').join('') +
         '<button type="button" class="tn-btn-primary" data-case-title="' + esc('Breach Exposure Check / Reset: ' + val) + '" onclick="window.tnMncQuickCase(this.dataset.caseTitle,\'High\')">Create Remediation Case</button>' +
       '</div></div>';
@@ -9734,6 +9963,76 @@
     localStorage.setItem(TN_SYNC_STORE, JSON.stringify({ url, token }));
     await window.tnMncPullClientsCloud(false);
   };
+
+  
+  // --- Categorized Notifications Center (Meetings, Calls, Updates, High Alerts) ---
+  let notifSeenTs = 0;
+  function buildNotificationsFeed() {
+    const items = [];
+    const role = currentUserRole();
+    const scope = (typeof getActiveCompanyScope === 'function') ? getActiveCompanyScope() : null;
+    (typeof loadMeetings === 'function' ? loadMeetings() : []).forEach(m => {
+      if (scope && m.companyId !== scope.id && !(scope.name && m.companyName && m.companyName.toLowerCase() === scope.name.toLowerCase())) return;
+      if (!m.allowedRoles || m.allowedRoles.includes(role) || m.createdBy === role) {
+        items.push({ cat: 'MEETINGS', sev: 'info', title: 'Meeting: ' + (m.title || m.id), detail: (m.companyName || 'ThreatNexa SOC') + ' · ' + (m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : 'Live now'), action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: m.createdAt ? Date.parse(m.createdAt) : Date.now() });
+      }
+    });
+    if (typeof state !== 'undefined' && Array.isArray(state.calls)) {
+      state.calls.slice(0, 10).forEach(c => items.push({ cat: 'CALLS', sev: 'info', title: 'Call: ' + (c.title || c.from || 'Security Call'), detail: c.status || 'Active / recent call', action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: c.ts || Date.now() }));
+    }
+    if (typeof latestUpdateInfo !== 'undefined' && latestUpdateInfo && latestUpdateInfo.tag) {
+      items.push({ cat: 'UPDATES', sev: 'ok', title: 'App Update Ready: ' + latestUpdateInfo.tag, detail: 'Click Updates & History to install latest release.', action: 'Open Updates', run: 'openUpdateModal', ts: Date.now() });
+    }
+    const incList = (typeof loadIncidents === 'function') ? loadIncidents() : [];
+    incList.filter(i => (i.severity === 'Critical' || i.severity === 'High') && i.status !== 'Resolved' && i.status !== 'Closed').forEach(i => {
+      items.push({ cat: 'ALERTS', sev: 'crit', title: i.severity + ' Incident: ' + (i.title || i.id), detail: 'Status: ' + i.status + ' · Assignee: ' + (i.assignee || 'Unassigned'), action: 'Open Incidents', run: 'tnMncOpenIncidents', ts: i.updatedAt ? Date.parse(i.updatedAt) : Date.now() });
+    });
+    if (typeof state !== 'undefined' && Array.isArray(state.alerts)) {
+      state.alerts.filter(a => !a.resolved && /critical|high/i.test(String(a.severity || ''))).slice(0, 8).forEach(a => {
+        items.push({ cat: 'ALERTS', sev: 'crit', title: (a.severity || 'High') + ' Alert: ' + (a.deviceName || a.title || 'Endpoint Alert'), detail: a.message || a.type || 'Review immediately', action: 'Open Posture', run: 'tnMncOpenPosture', ts: Date.now() });
+      });
+    }
+    return items.sort((a, b) => b.ts - a.ts);
+  }
+  window.tnMncUpdateNotifBadge = function() {
+    const b = document.getElementById('tn-notif-badge');
+    if (!b) return;
+    const count = buildNotificationsFeed().filter(i => i.ts > notifSeenTs).length;
+    b.textContent = count > 9 ? '9+' : String(count);
+    b.style.display = count > 0 ? 'inline-block' : 'none';
+  };
+  window.tnMncMarkAllNotifRead = function() {
+    notifSeenTs = Date.now() + 1000;
+    window.tnMncUpdateNotifBadge();
+    if (typeof showToast === 'function') showToast('All notifications marked read.', 'success');
+  };
+  window.tnMncRenderNotifications = function(cat) {
+    const listEl = document.getElementById('tn-notif-list');
+    if (!listEl) return;
+    const filter = cat || 'ALL';
+    const items = buildNotificationsFeed().filter(i => filter === 'ALL' || i.cat === filter);
+    if (!items.length) {
+      listEl.innerHTML = '<div style="padding:20px;text-align:center;color:#94a3b8;border:1px dashed #334155;border-radius:10px;">No notifications in this category right now.</div>';
+      return;
+    }
+    listEl.innerHTML = items.map(i => {
+      const col = i.sev === 'crit' ? '#f87171' : (i.sev === 'ok' ? '#34d399' : '#67e8f9');
+      return '<div class="tn-mnc-tile" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
+        '<div><span style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + col + ';">' + esc(i.cat) + '</span>' +
+        '<div style="font-weight:700;font-size:13px;margin-top:2px;">' + esc(i.title) + '</div>' +
+        '<div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">' + esc(i.detail) + '</div></div>' +
+        '<button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll();if(typeof window.' + i.run + '===\'function\')window.' + i.run + '();">' + esc(i.action) + '</button>' +
+      '</div>';
+    }).join('');
+  };
+  window.tnMncOpenNotifications = function() {
+    window.tnMncCloseAll();
+    document.getElementById('tn-notif-overlay').classList.add('open');
+    window.tnMncRenderNotifications('ALL');
+    window.tnMncUpdateNotifBadge();
+  };
+  setTimeout(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 1800);
+  setInterval(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 25000);
 
   // --- Command Palette ---
   const COMMANDS = [
