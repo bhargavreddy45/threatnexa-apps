@@ -9113,7 +9113,18 @@
         ['Censys', 'https://search.censys.io/hosts/' + q],
       ];
       if (isPrivateIp(val)) {
-        summary = 'Private / RFC1918 internal IP address (not routable on the public internet).';
+        const oct = val.split('.').map(Number);
+        const rfcBlock = oct[0] === 10 ? '10.0.0.0/8 (Class A Private)' : oct[0] === 172 ? '172.16.0.0/12 (Class B Private)' : '192.168.0.0/16 (Class C Private)';
+        const netHint = oct[0] === 10 ? 'Enterprise LAN / Cloud VPC / VPN subnet' : oct[0] === 172 ? 'Corporate / Docker / Virtual network' : 'Home / Small Office Wi-Fi LAN';
+        summary = 'Internal private network address — no public geolocation exists. Local network details below:';
+        rowsHtml += mkKv('Scope', 'Private (Internal Only — Non-Routable)');
+        rowsHtml += mkKv('RFC1918 Range', rfcBlock);
+        rowsHtml += mkKv('Typical Usage', netHint);
+        rowsHtml += mkKv('Network Prefix', oct[0] + '.' + oct[1] + '.' + oct[2] + '.0/24');
+        rowsHtml += mkKv('Binary Octets', oct.map(n => n.toString(2).padStart(8, '0')).join('.'));
+        rowsHtml += mkKv('SOC Guidance', 'Check local DHCP lease, ARP table, or firewall logs to identify the host.');
+        rowsHtml += mkKv('Tip', 'Enter a public IP (e.g., 8.8.8.8 or 1.1.1.1) for live Country, City, ASN, ISP & PTR lookup.');
+        links = [];
       } else {
         summary = 'Public routable IPv4 address.';
         try {
@@ -9212,7 +9223,7 @@
       '</div>' +
       (summary ? '<div style="margin-top:8px;font-size:12px;color:#94a3b8;">' + esc(summary) + '</div>' : '') +
       (rowsHtml ? '<div style="margin-top:10px;padding:10px 12px;border-radius:10px;background:#020617;border:1px solid rgba(148,163,184,0.16);">' + rowsHtml + '</div>' : '') +
-      '<div style="margin-top:12px;display:flex;gap:6px;flex-wrap:wrap;">' + linkBtns + '</div></div>';
+      (links.length ? '<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);"><div style="font-size:10px;text-transform:uppercase;color:#64748b;margin-bottom:6px;letter-spacing:0.06em;">External References</div><div style="display:flex;gap:6px;flex-wrap:wrap;">' + linkBtns + '</div></div>' : '') + '</div>';
   };
 
   // --- Startup Persistence & Risk Audit ---
