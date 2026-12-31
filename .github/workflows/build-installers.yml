@@ -17,6 +17,7 @@ concurrency:
   group: build-installers-${{ github.ref }}
   cancel-in-progress: false
 
+
 permissions:
   contents: write
   security-events: write
