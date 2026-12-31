@@ -671,10 +671,6 @@
           <option value="emerald">Theme: Cyber Emerald</option>
           <option value="contrast">Theme: High Contrast</option>
         </select>
-        <button id="btn-simulate-attack" type="button" class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold transition flex items-center gap-1.5 shadow-sm">
-          <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-          <span>Simulate Attack</span>
-        </button>
       </div>
     </div>
   </header>
@@ -6520,25 +6516,6 @@
       document.getElementById('l3-leave-reason').value = '';
       addAudit(`Level 3 Employee (${state.auth.level3.name}) submitted leave request.`, 'level3');
       showToast('Leave request sent to Level 2 Team Lead / Level 1 Boss.', 'info');
-      renderAll();
-    });
-
-    document.getElementById('btn-simulate-attack').addEventListener('click', () => {
-      const samples = [
-        { attackType: 'Brute-Force Login', severity: 'Critical', sourceIp: '91.132.147.20', mitre: 'T1110 — Brute Force', whatsHappening: '31 rapid RDP login failures detected from unknown IP.', weakSpot: 'Remote Desktop port exposed without MFA.', fix: 'Block IP and enable MFA.' },
-        { attackType: 'Phishing Attempt', severity: 'High', sourceIp: 'mail-spoof.xyz', mitre: 'T1566 — Phishing', whatsHappening: 'Suspicious invoice attachment blocked in employee inbox.', weakSpot: 'Email spoofing filter needs DMARC strict mode.', fix: 'Quarantine email and alert team.' },
-        { attackType: 'Malware / USB Drop', severity: 'Critical', sourceIp: 'USB:\\autorun.inf', mitre: 'T1091 — Removable Media', whatsHappening: 'Ransomware-like file encryption behavior halted on endpoint.', weakSpot: 'Unpatched local software vulnerability.', fix: 'Isolate endpoint and apply patch.' }
-      ];
-      const pick = samples[Math.floor(Math.random() * samples.length)];
-      const dev = state.devices[Math.floor(Math.random() * state.devices.length)];
-      state.alerts.unshift({
-        id: 'a' + Date.now(), clientId: dev.clientId, dept: dev.dept, deviceId: dev.id, deviceName: dev.name,
-        attackType: pick.attackType, severity: pick.severity, status: 'Open', time: 'Just now',
-        sourceIp: pick.sourceIp, mitre: pick.mitre,
-        whatsHappening: pick.whatsHappening, weakSpot: pick.weakSpot, fix: pick.fix
-      });
-      addAudit(`Simulated ${pick.attackType} on ${dev.name}.`, 'admin');
-      showToast(`Simulated ${pick.attackType} on ${dev.name}!`, 'danger');
       renderAll();
     });
 
