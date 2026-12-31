@@ -7824,22 +7824,24 @@
 <!-- Categorized Notifications Center Drawer -->
 <div id="tn-notif-overlay" class="tn-mnc-overlay drawer" onclick="if(event.target===this)window.tnMncCloseAll()">
   <div class="tn-mnc-dialog">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <div>
         <strong style="font-size:17px;">Notifications Center</strong>
-        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Live feed for Meetings, Calls, App Updates &amp; High-Level Alerts</div>
+        <div id="tn-notif-subtitle" style="font-size:12px;color:#94a3b8;margin-top:2px;">Live feed for Meetings, Calls, App Updates &amp; High-Level Alerts</div>
       </div>
-      <div style="display:flex;gap:6px;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" class="tn-btn-ghost" id="tn-notif-unread-toggle" onclick="window.tnMncToggleUnreadOnly()">Unread Only</button>
         <button type="button" class="tn-btn-ghost" onclick="window.tnMncMarkAllNotifRead()">Mark All Read</button>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncClearReadNotifs()">Clear Read</button>
         <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
       </div>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">
-      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('ALL')">All</button>
-      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('MEETINGS')">Meetings</button>
-      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('CALLS')">Calls</button>
-      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('UPDATES')">Updates</button>
-      <button type="button" class="tn-btn-ghost" onclick="window.tnMncRenderNotifications('ALERTS')">High Alerts</button>
+    <div id="tn-notif-tabs" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">
+      <button type="button" class="tn-btn-ghost" data-cat="ALL" onclick="window.tnMncRenderNotifications('ALL')">All</button>
+      <button type="button" class="tn-btn-ghost" data-cat="MEETINGS" onclick="window.tnMncRenderNotifications('MEETINGS')">Meetings</button>
+      <button type="button" class="tn-btn-ghost" data-cat="CALLS" onclick="window.tnMncRenderNotifications('CALLS')">Calls</button>
+      <button type="button" class="tn-btn-ghost" data-cat="UPDATES" onclick="window.tnMncRenderNotifications('UPDATES')">Updates</button>
+      <button type="button" class="tn-btn-ghost" data-cat="ALERTS" onclick="window.tnMncRenderNotifications('ALERTS')">High Alerts</button>
     </div>
     <div id="tn-notif-list" style="margin-top:12px;display:flex;flex-direction:column;gap:8px;"></div>
   </div>
@@ -10252,7 +10254,21 @@
 
   
   // --- Categorized Notifications Center (Meetings, Calls, Updates, High Alerts) ---
-  let notifSeenTs = 0;
+  const TN_NOTIF_READ_STORE = 'tn_notif_read_ids_v1';
+  const TN_NOTIF_DISMISSED_STORE = 'tn_notif_dismissed_ids_v1';
+  let _notifActiveCat = 'ALL';
+  let _notifUnreadOnly = false;
+
+  function loadNotifIdSet(storeName) {
+    try {
+      const arr = JSON.parse(localStorage.getItem(storeName) || '[]');
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch (e) { return new Set(); }
+  }
+  function saveNotifIdSet(storeName, setObj) {
+    try { localStorage.setItem(storeName, JSON.stringify(Array.from(setObj).slice(-400))); } catch (e) {}
+  }
+
   function buildNotificationsFeed() {
     const items = [];
     const role = currentUserRole();
@@ -10260,73 +10276,149 @@
     (typeof loadMeetings === 'function' ? loadMeetings() : []).forEach(m => {
       if (scope && m.companyId !== scope.id && !(scope.name && m.companyName && m.companyName.toLowerCase() === scope.name.toLowerCase())) return;
       if (!m.allowedRoles || m.allowedRoles.includes(role) || m.createdBy === role) {
-        items.push({ cat: 'MEETINGS', sev: 'info', title: 'Meeting: ' + (m.title || m.id), detail: (m.companyName || 'ThreatNexa SOC') + ' · ' + (m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : 'Live now'), action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: m.createdAt ? Date.parse(m.createdAt) : Date.now() });
+        items.push({ id: 'mtg:' + (m.id || m.title), cat: 'MEETINGS', sev: 'info', title: 'Meeting: ' + (m.title || m.id), detail: (m.companyName || 'ThreatNexa SOC') + ' · ' + (m.scheduledFor ? new Date(m.scheduledFor).toLocaleString() : 'Live now'), action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: m.createdAt ? Date.parse(m.createdAt) : 0 });
       }
     });
     if (typeof state !== 'undefined' && Array.isArray(state.calls)) {
-      state.calls.slice(0, 10).forEach(c => items.push({ cat: 'CALLS', sev: 'info', title: 'Call: ' + (c.title || c.from || 'Security Call'), detail: c.status || 'Active / recent call', action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: c.ts || Date.now() }));
+      state.calls.slice(0, 10).forEach((c, idx) => items.push({ id: 'call:' + (c.id || c.ts || idx), cat: 'CALLS', sev: 'info', title: 'Call: ' + (c.title || c.from || 'Security Call'), detail: c.status || 'Active / recent call', action: 'Open Meetings', run: 'tnMncOpenMeetings', ts: c.ts || 0 }));
     }
     if (typeof latestUpdateInfo !== 'undefined' && latestUpdateInfo && latestUpdateInfo.tag) {
-      items.push({ cat: 'UPDATES', sev: 'ok', title: 'Update Available: ' + latestUpdateInfo.tag, detail: 'Installed v' + ((typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && lastUpdateMeta.current) || 'current') + ' → click to install latest release.', action: 'Update Now', run: 'openUpdateModal', ts: Date.now() });
+      items.push({ id: 'upd-avail:' + latestUpdateInfo.tag, cat: 'UPDATES', sev: 'ok', title: 'Update Available: ' + latestUpdateInfo.tag, detail: 'Installed v' + ((typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && lastUpdateMeta.current) || 'current') + ' → click to install latest release.', action: 'Update Now', run: 'openUpdateModal', ts: latestUpdateInfo.date ? Date.parse(latestUpdateInfo.date) : Date.now() });
     } else if (typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && lastUpdateMeta.current) {
-      items.push({ cat: 'UPDATES', sev: 'info', title: 'Up to Date (v' + lastUpdateMeta.current + ')', detail: 'Latest release checked' + (lastUpdateMeta.date ? ' (' + lastUpdateMeta.date + ')' : '') + '. Click to view changelog or re-check.', action: 'Updates & History', run: 'openUpdateModal', ts: Date.now() - 1000 });
+      items.push({ id: 'upd-cur:' + lastUpdateMeta.current, cat: 'UPDATES', sev: 'info', title: 'Up to Date (v' + lastUpdateMeta.current + ')', detail: 'Latest release checked' + (lastUpdateMeta.date ? ' (' + lastUpdateMeta.date + ')' : '') + '. Click to view changelog or re-check.', action: 'Updates & History', run: 'openUpdateModal', ts: lastUpdateMeta.date ? Date.parse(lastUpdateMeta.date) : 1 });
     } else {
-      items.push({ cat: 'UPDATES', sev: 'info', title: 'Check for App Updates', detail: 'Verify if a newer ThreatNexa release is available on GitHub Releases.', action: 'Check Updates', run: 'openUpdateModal', ts: Date.now() - 2000 });
+      items.push({ id: 'upd-check', cat: 'UPDATES', sev: 'info', title: 'Check for App Updates', detail: 'Verify if a newer ThreatNexa release is available on GitHub Releases.', action: 'Check Updates', run: 'openUpdateModal', ts: 1 });
     }
     if (typeof lastUpdateMeta !== 'undefined' && lastUpdateMeta && Array.isArray(lastUpdateMeta.history)) {
       lastUpdateMeta.history.slice(0, 4).forEach((rel, idx) => {
-        items.push({ cat: 'UPDATES', sev: 'info', title: 'Release ' + (rel.tag || ''), detail: (rel.date ? rel.date + ' · ' : '') + String(rel.notes || 'ThreatNexa Suite release.').replace(/[#*`]/g, '').slice(0, 120), action: 'View Notes', run: 'openUpdateModal', ts: rel.date ? Date.parse(rel.date) : (Date.now() - (idx + 3) * 86400000) });
+        items.push({ id: 'rel:' + (rel.tag || idx), cat: 'UPDATES', sev: 'info', title: 'Release ' + (rel.tag || ''), detail: (rel.date ? rel.date + ' · ' : '') + String(rel.notes || 'ThreatNexa Suite release.').replace(/[#*`]/g, '').slice(0, 120), action: 'View Notes', run: 'openUpdateModal', ts: rel.date ? Date.parse(rel.date) : (idx + 1) });
       });
     }
     const incList = (typeof loadIncidents === 'function') ? loadIncidents() : [];
     incList.filter(i => (i.severity === 'Critical' || i.severity === 'High') && i.status !== 'Resolved' && i.status !== 'Closed').forEach(i => {
-      items.push({ cat: 'ALERTS', sev: 'crit', title: i.severity + ' Incident: ' + (i.title || i.id), detail: 'Status: ' + i.status + ' · Assignee: ' + (i.assignee || 'Unassigned'), action: 'Open Incidents', run: 'tnMncOpenIncidents', ts: i.updatedAt ? Date.parse(i.updatedAt) : Date.now() });
+      items.push({ id: 'inc:' + (i.id || i.title), cat: 'ALERTS', sev: 'crit', title: i.severity + ' Incident: ' + (i.title || i.id), detail: 'Status: ' + i.status + ' · Assignee: ' + (i.assignee || 'Unassigned'), action: 'Open Incidents', run: 'tnMncOpenIncidents', ts: i.updatedAt ? Date.parse(i.updatedAt) : (i.createdAt ? Date.parse(i.createdAt) : 2) });
     });
     if (typeof state !== 'undefined' && Array.isArray(state.alerts)) {
-      state.alerts.filter(a => !a.resolved && /critical|high/i.test(String(a.severity || ''))).slice(0, 8).forEach(a => {
-        items.push({ cat: 'ALERTS', sev: 'crit', title: (a.severity || 'High') + ' Alert: ' + (a.deviceName || a.title || 'Endpoint Alert'), detail: a.message || a.type || 'Review immediately', action: 'Open Posture', run: 'tnMncOpenPosture', ts: Date.now() });
+      state.alerts.filter(a => !a.resolved && /critical|high/i.test(String(a.severity || ''))).slice(0, 8).forEach((a, idx) => {
+        items.push({ id: 'alert:' + (a.id || (a.deviceName || '') + ':' + (a.attackType || idx)), cat: 'ALERTS', sev: 'crit', title: (a.severity || 'High') + ' Alert: ' + (a.deviceName || a.title || 'Endpoint Alert'), detail: a.whatsHappening || a.message || a.type || 'Review immediately', action: 'Open Posture', run: 'tnMncOpenPosture', ts: a.ts || 2 });
       });
     }
-    return items.sort((a, b) => b.ts - a.ts);
+    const dismissed = loadNotifIdSet(TN_NOTIF_DISMISSED_STORE);
+    return items.filter(i => !dismissed.has(i.id)).sort((a, b) => (b.ts || 0) - (a.ts || 0));
   }
+
   window.tnMncUpdateNotifBadge = function() {
     const b = document.getElementById('tn-notif-badge');
-    if (!b) return;
-    const count = buildNotificationsFeed().filter(i => i.ts > notifSeenTs).length;
-    b.textContent = count > 9 ? '9+' : String(count);
-    b.style.display = count > 0 ? 'inline-block' : 'none';
+    const sub = document.getElementById('tn-notif-subtitle');
+    const readSet = loadNotifIdSet(TN_NOTIF_READ_STORE);
+    const feed = buildNotificationsFeed();
+    const unread = feed.filter(i => !readSet.has(i.id)).length;
+    if (b) {
+      b.textContent = unread > 9 ? '9+' : String(unread);
+      b.style.display = unread > 0 ? 'inline-block' : 'none';
+    }
+    if (sub) {
+      sub.textContent = unread > 0
+        ? unread + ' unread · ' + feed.length + ' total across Meetings, Calls, Updates & Alerts'
+        : 'All caught up · ' + feed.length + ' item(s) in feed';
+    }
   };
-  window.tnMncMarkAllNotifRead = function() {
-    notifSeenTs = Date.now() + 1000;
+
+  window.tnMncMarkNotifRead = function(id) {
+    const readSet = loadNotifIdSet(TN_NOTIF_READ_STORE);
+    readSet.add(String(id));
+    saveNotifIdSet(TN_NOTIF_READ_STORE, readSet);
     window.tnMncUpdateNotifBadge();
-    if (typeof showToast === 'function') showToast('All notifications marked read.', 'success');
+    window.tnMncRenderNotifications(_notifActiveCat);
   };
+
+  window.tnMncMarkAllNotifRead = function() {
+    const readSet = loadNotifIdSet(TN_NOTIF_READ_STORE);
+    buildNotificationsFeed().forEach(i => readSet.add(i.id));
+    saveNotifIdSet(TN_NOTIF_READ_STORE, readSet);
+    window.tnMncUpdateNotifBadge();
+    window.tnMncRenderNotifications(_notifActiveCat);
+    if (typeof showToast === 'function') showToast('All notifications marked as read.', 'success');
+  };
+
+  window.tnMncClearReadNotifs = function() {
+    const readSet = loadNotifIdSet(TN_NOTIF_READ_STORE);
+    const dismissed = loadNotifIdSet(TN_NOTIF_DISMISSED_STORE);
+    let cleared = 0;
+    buildNotificationsFeed().forEach(i => {
+      if (readSet.has(i.id)) { dismissed.add(i.id); cleared++; }
+    });
+    saveNotifIdSet(TN_NOTIF_DISMISSED_STORE, dismissed);
+    window.tnMncUpdateNotifBadge();
+    window.tnMncRenderNotifications(_notifActiveCat);
+    if (typeof showToast === 'function') showToast(cleared ? ('Cleared ' + cleared + ' read notification(s).') : 'No read notifications to clear.', 'info');
+  };
+
+  window.tnMncToggleUnreadOnly = function() {
+    _notifUnreadOnly = !_notifUnreadOnly;
+    const btn = document.getElementById('tn-notif-unread-toggle');
+    if (btn) {
+      btn.style.borderColor = _notifUnreadOnly ? '#06b6d4' : '';
+      btn.style.color = _notifUnreadOnly ? '#67e8f9' : '';
+      btn.textContent = _notifUnreadOnly ? 'Showing Unread' : 'Unread Only';
+    }
+    window.tnMncRenderNotifications(_notifActiveCat);
+  };
+
   window.tnMncRenderNotifications = function(cat) {
     const listEl = document.getElementById('tn-notif-list');
     if (!listEl) return;
-    const filter = cat || 'ALL';
-    const items = buildNotificationsFeed().filter(i => filter === 'ALL' || i.cat === filter);
+    _notifActiveCat = cat || _notifActiveCat || 'ALL';
+    const readSet = loadNotifIdSet(TN_NOTIF_READ_STORE);
+
+    // Highlight active category tab
+    const tabsWrap = document.getElementById('tn-notif-tabs');
+    if (tabsWrap) {
+      tabsWrap.querySelectorAll('button[data-cat]').forEach(btn => {
+        const active = btn.getAttribute('data-cat') === _notifActiveCat;
+        btn.style.borderColor = active ? '#06b6d4' : '';
+        btn.style.color = active ? '#67e8f9' : '';
+        btn.style.background = active ? 'rgba(6,182,212,0.14)' : '';
+      });
+    }
+
+    let items = buildNotificationsFeed().filter(i => _notifActiveCat === 'ALL' || i.cat === _notifActiveCat);
+    if (_notifUnreadOnly) items = items.filter(i => !readSet.has(i.id));
+
     if (!items.length) {
-      listEl.innerHTML = '<div style="padding:20px;text-align:center;color:#94a3b8;border:1px dashed #334155;border-radius:10px;">No notifications in this category right now.</div>';
+      listEl.innerHTML = '<div style="padding:24px;text-align:center;color:#94a3b8;border:1px dashed #334155;border-radius:10px;font-size:12.5px;">' +
+        (_notifUnreadOnly ? 'All caught up — no unread notifications here.' : 'No notifications in this category right now.') +
+      '</div>';
       return;
     }
     listEl.innerHTML = items.map(i => {
+      const isRead = readSet.has(i.id);
       const col = i.sev === 'crit' ? '#f87171' : (i.sev === 'ok' ? '#34d399' : '#67e8f9');
-      return '<div class="tn-mnc-tile" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">' +
-        '<div><span style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + col + ';">' + esc(i.cat) + '</span>' +
-        '<div style="font-weight:700;font-size:13px;margin-top:2px;">' + esc(i.title) + '</div>' +
-        '<div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">' + esc(i.detail) + '</div></div>' +
-        '<button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll();if(typeof window.' + i.run + '===\'function\')window.' + i.run + '();">' + esc(i.action) + '</button>' +
+      const safeId = esc(i.id).replace(/'/g, '&#39;');
+      return '<div class="tn-mnc-tile" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;opacity:' + (isRead ? '0.6' : '1') + ';border-left:3px solid ' + (isRead ? 'rgba(148,163,184,0.25)' : col) + ';">' +
+        '<div style="min-width:0;flex:1;">' +
+          '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">' +
+            '<span style="font-size:10px;font-weight:700;text-transform:uppercase;color:' + col + ';">' + esc(i.cat) + '</span>' +
+            (isRead ? '<span style="font-size:9px;font-weight:700;text-transform:uppercase;color:#94a3b8;border:1px solid rgba(148,163,184,0.3);border-radius:999px;padding:0 5px;">Read</span>' : '<span style="width:6px;height:6px;border-radius:999px;background:' + col + ';display:inline-block;"></span>') +
+          '</div>' +
+          '<div style="font-weight:700;font-size:13px;margin-top:2px;">' + esc(i.title) + '</div>' +
+          '<div style="font-size:11.5px;color:#94a3b8;margin-top:2px;">' + esc(i.detail) + '</div>' +
+        '</div>' +
+        '<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">' +
+          (!isRead ? '<button type="button" class="tn-btn-ghost" title="Mark read" data-nid="' + esc(i.id) + '" onclick="window.tnMncMarkNotifRead(this.dataset.nid)">&#10003;</button>' : '') +
+          '<button type="button" class="tn-btn-ghost" data-nid="' + esc(i.id) + '" onclick="window.tnMncMarkNotifRead(this.dataset.nid);window.tnMncCloseAll();if(typeof window.' + i.run + '===\'function\')window.' + i.run + '();">' + esc(i.action) + '</button>' +
+        '</div>' +
       '</div>';
     }).join('');
   };
+
   window.tnMncOpenNotifications = function() {
     window.tnMncCloseAll();
     document.getElementById('tn-notif-overlay').classList.add('open');
-    window.tnMncRenderNotifications('ALL');
+    window.tnMncRenderNotifications(_notifActiveCat);
     window.tnMncUpdateNotifBadge();
     if (typeof checkForAppUpdates === 'function' && (typeof lastUpdateMeta === 'undefined' || !lastUpdateMeta || !lastUpdateMeta.history || !lastUpdateMeta.history.length)) {
-      checkForAppUpdates(true, true).then(() => { window.tnMncRenderNotifications('ALL'); window.tnMncUpdateNotifBadge(); }).catch(() => {});
+      checkForAppUpdates(true, true).then(() => { window.tnMncRenderNotifications(_notifActiveCat); window.tnMncUpdateNotifBadge(); }).catch(() => {});
     }
   };
   setTimeout(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 1800);
