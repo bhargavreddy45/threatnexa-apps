@@ -2926,7 +2926,15 @@
       return false;
     }
 
-    let lastUpdateMeta = { current: '1.0.0', tag: 'v1.0.0', date: '', notes: 'No release notes loaded yet.', history: [], assets: [], runStatus: '' };
+    const TN_UPDATE_CACHE_STORE = 'tn_update_cache_v1';
+    let lastUpdateCheckAt = 0;
+    let lastUpdateMeta = (() => {
+      try {
+        const cached = JSON.parse(localStorage.getItem(TN_UPDATE_CACHE_STORE) || 'null');
+        if (cached && typeof cached === 'object') return cached;
+      } catch (e) {}
+      return { current: '1.0.0', tag: 'v1.0.0', date: '', notes: 'No release notes loaded yet.', history: [], assets: [], runStatus: '', checkFailed: false };
+    })();
     let updatePostponedForTag = null;
 
     function renderUpdateModalContent() {
@@ -2939,9 +2947,13 @@
       const histEl = document.getElementById('update-history-list');
 
       if (sumEl) {
-        sumEl.innerHTML = hasNew
-          ? `<div class="flex items-center justify-between"><span class="text-slate-300">Installed: <strong class="text-white">v${escapeHtml(info.current)}</strong></span><span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">New: ${escapeHtml(info.tag)}</span></div><p class="text-emerald-300 font-medium">A newer ThreatNexa update is ready to install.${info.date ? ' Released ' + escapeHtml(info.date) + '.' : ''}</p>`
-          : `<div class="flex items-center justify-between"><span class="text-slate-300">Installed: <strong class="text-white">v${escapeHtml(info.current || '1.0.0')}</strong></span><span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">Up to Date</span></div><p class="text-slate-400">You are running the latest version.</p>`;
+        if (hasNew) {
+          sumEl.innerHTML = `<div class="flex items-center justify-between"><span class="text-slate-300">Installed: <strong class="text-white">v${escapeHtml(info.current)}</strong></span><span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">New: ${escapeHtml(info.tag)}</span></div><p class="text-emerald-300 font-medium">A newer ThreatNexa update is ready to install.${info.date ? ' Released ' + escapeHtml(info.date) + '.' : ''}</p>`;
+        } else if (info.checkFailed) {
+          sumEl.innerHTML = `<div class="flex items-center justify-between"><span class="text-slate-300">Installed: <strong class="text-white">v${escapeHtml(info.current || '1.0.0')}</strong></span><span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-semibold">Check Paused</span></div><p class="text-amber-300/90">Could not reach GitHub right now. Showing last cached release history below if available.</p>`;
+        } else {
+          sumEl.innerHTML = `<div class="flex items-center justify-between"><span class="text-slate-300">Installed: <strong class="text-white">v${escapeHtml(info.current || '1.0.0')}</strong></span><span class="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-semibold">Up to Date</span></div><p class="text-slate-400">You are running the latest version.${info.source === 'atom' ? ' (Verified via releases feed)' : ''}</p>`;
+        }
       }
       if (notesEl) {
         notesEl.textContent = info.notes || 'ThreatNexa performance, monitoring, and security improvements.';
@@ -2973,8 +2985,11 @@
       const m = document.getElementById('update-modal');
       if (m) m.classList.remove('hidden');
       renderUpdateModalContent();
-      await checkForAppUpdates(true, true);
-      renderUpdateModalContent();
+      const stale = (Date.now() - lastUpdateCheckAt) > 5 * 60 * 1000;
+      if (stale || !lastUpdateMeta || lastUpdateMeta.checkFailed || !(lastUpdateMeta.history || []).length) {
+        await checkForAppUpdates(true, true);
+        renderUpdateModalContent();
+      }
     };
 
     window.closeUpdateModal = function() {
@@ -3034,7 +3049,19 @@
             info = { current: '1.0.0', tag: 'v1.0.0', notes: 'No published release yet.', history, assets: [] };
           }
         }
-        if (info) lastUpdateMeta = info;
+        if (info) {
+          if (info.checkFailed && lastUpdateMeta && Array.isArray(lastUpdateMeta.history) && lastUpdateMeta.history.length > 0) {
+            info.history = lastUpdateMeta.history;
+            if (lastUpdateMeta.notes && !String(lastUpdateMeta.notes).startsWith('Update check paused')) {
+              info.notes = lastUpdateMeta.notes;
+            }
+          }
+          lastUpdateMeta = info;
+          if (!info.checkFailed) {
+            lastUpdateCheckAt = Date.now();
+            try { localStorage.setItem(TN_UPDATE_CACHE_STORE, JSON.stringify(info)); } catch (e) {}
+          }
+        }
         if (verTxt && info && info.current) verTxt.textContent = `ThreatNexa v${info.current}`;
         if (info && info.tag && isNewerVersion(info.tag, info.current)) {
           latestUpdateInfo = info;
@@ -9195,8 +9222,18 @@
         rowsHtml += mkKv('Default Gateway (est.)', oct[0] + '.' + oct[1] + '.' + oct[2] + '.1');
         rowsHtml += mkKv('IP Class / Multicast', oct[0] === 10 ? 'Class A Private' : oct[0] === 172 ? 'Class B Private' : 'Class C Private');
         rowsHtml += mkKv('Binary Octets', oct.map(n => n.toString(2).padStart(8, '0')).join('.'));
+        const intIp = (((oct[0] << 24) >>> 0) + ((oct[1] << 16) >>> 0) + ((oct[2] << 8) >>> 0) + (oct[3] >>> 0)) >>> 0;
+        const blkSize = oct[0] === 10 ? '16,777,216 addresses (/8)' : oct[0] === 172 ? '1,048,576 addresses (/12)' : '65,536 addresses (/16)';
+        const lanCmd = 'nslookup ' + val + '; ping -a -n 1 ' + val + '; arp -a | findstr ' + val;
+        rowsHtml += mkKv('Wildcard Mask', '0.0.0.255');
+        rowsHtml += mkKv('Addresses in /24', '256 total · 254 usable hosts');
+        rowsHtml += mkKv('Private Block Size', blkSize);
+        rowsHtml += mkKv('Decimal (Integer IP)', String(intIp));
         rowsHtml += mkKv('Hex Representation', '0x' + oct.map(n => n.toString(16).padStart(2, '0')).join('').toUpperCase());
-        rowsHtml += mkKv('Find Device Name (CMD)', 'nslookup ' + val + '  |  ping -a ' + val + '  |  arp -a | findstr ' + val);
+        rowsHtml += mkKv('IPv4-Mapped IPv6', '::ffff:' + val);
+        rowsHtml += mkKv('Reverse DNS Zone', oct[3] + '.' + oct[2] + '.' + oct[1] + '.' + oct[0] + '.in-addr.arpa');
+        rowsHtml += mkKv('LAN Risk Check', 'Audit ports 445 (SMB), 3389 (RDP), 5985 (WinRM) & active DHCP lease.');
+        rowsHtml += '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid rgba(148,163,184,0.12);font-size:12px;flex-wrap:wrap;"><span style="color:#94a3b8;">Find Device Name (CMD)</span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><code style="color:#67e8f9;font-size:11px;">' + esc(lanCmd) + '</code><button type="button" class="tn-btn-ghost" style="padding:2px 7px;font-size:10.5px;" data-cmd="' + esc(lanCmd) + '" onclick="navigator.clipboard.writeText(this.dataset.cmd)">Copy</button></div></div>';
         rowsHtml += mkKv('SOC Guidance', 'Cross-check DHCP leases, router client list, or ARP cache for the MAC & hostname.');
         rowsHtml += mkKv('Public IP Tip', 'Enter a public IP (e.g., 8.8.8.8 or 1.1.1.1) for live Country, City, ASN, ISP & PTR lookup.');
         links = [];
@@ -9862,7 +9899,7 @@
       try {
         const res = await fetch('https://api.xposedornot.com/v1/check-email/' + q);
         if (res.status === 404) {
-          statusBadge = '<span class="tn-mnc-badge-ok">No Public Breaches Found (XposedOrNot)</span>';
+          statusBadge = '<span class="tn-mnc-badge-ok">No Public Breaches Found</span>';
           reportHtml = '<div style="font-size:12px;color:#86efac;margin-top:8px;">This email was not found in the XposedOrNot public breach corpus. Still confirm with HIBP below for recent dumps.</div>';
         } else if (res.ok) {
           const data = await res.json();
@@ -9875,7 +9912,7 @@
               '<div style="margin-top:8px;color:#e2e8f0;">Immediate steps: 1) Reset password using Password Hygiene, 2) Turn on MFA, 3) Sign out of all active sessions, 4) Create a Remediation Case below.</div>' +
             '</div>';
           } else {
-            statusBadge = '<span class="tn-mnc-badge-ok">No Public Breaches Found (XposedOrNot)</span>';
+            statusBadge = '<span class="tn-mnc-badge-ok">No Public Breaches Found</span>';
           }
         }
       } catch (_) {
@@ -9910,8 +9947,8 @@
         '<div style="font-weight:700;">' + esc(val) + '</div>' + statusBadge +
       '</div>' +
       reportHtml +
-      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:12px;">' +
-        links.map(([n, u]) => '<button type="button" class="tn-btn-ghost" data-ext="' + esc(u) + '" onclick="const inv=window.__TAURI__&&window.__TAURI__.core?window.__TAURI__.core.invoke:null;if(inv){inv(\'open_external\',{url:this.dataset.ext}).catch(()=>window.open(this.dataset.ext,\'_blank\'));}else{window.open(this.dataset.ext,\'_blank\');}">' + esc(n) + ' &#8599;</button>').join('') +
+      '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid rgba(148,163,184,0.14);">' +
+        '<span style="font-size:11px;color:#64748b;">Verified live via XposedOrNot / Cloudflare DoH. (HIBP, DeHashed &amp; IntelX require paid API keys for direct background queries.)</span>' +
         '<button type="button" class="tn-btn-primary" data-case-title="' + esc('Breach Exposure Check / Reset: ' + val) + '" onclick="window.tnMncQuickCase(this.dataset.caseTitle,\'High\')">Create Remediation Case</button>' +
       '</div></div>';
   };
