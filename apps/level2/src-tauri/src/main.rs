@@ -290,12 +290,41 @@ try {
     $assets = @($rel.assets | ForEach-Object { @{ name = $_.name; url = $_.browser_download_url } })
     $notes = if ($rel.body) { ([string]$rel.body).Trim() } else { 'Performance and security updates.' }
     $pubDate = if ($rel.published_at) { ([string]$rel.published_at).Substring(0, 10) } else { '' }
-    @{ current = $env:TN_CUR_VER; tag = $rel.tag_name; name = $rel.name; date = $pubDate; notes = $notes; htmlUrl = $rel.html_url; runStatus = ''; assets = $assets; history = $history } | ConvertTo-Json -Depth 5 -Compress
+    @{ current = $env:TN_CUR_VER; tag = $rel.tag_name; name = $rel.name; date = $pubDate; notes = $notes; htmlUrl = $rel.html_url; runStatus = ''; assets = $assets; history = $history; checkFailed = $false; source = 'api' } | ConvertTo-Json -Depth 5 -Compress
   } else {
-    @{ current = $env:TN_CUR_VER; tag = ('v' + $env:TN_CUR_VER); name = ('v' + $env:TN_CUR_VER); date = ''; notes = 'Unable to load releases right now. Please try again shortly.'; htmlUrl = 'https://github.com/bhargavreddy45/threatnexa-apps/releases'; runStatus = ''; assets = @(); history = @() } | ConvertTo-Json -Depth 4 -Compress
+    @{ current = $env:TN_CUR_VER; tag = ('v' + $env:TN_CUR_VER); name = ('v' + $env:TN_CUR_VER); date = ''; notes = 'Unable to load releases right now. Please try again shortly.'; htmlUrl = 'https://github.com/bhargavreddy45/threatnexa-apps/releases'; runStatus = ''; assets = @(); history = @(); checkFailed = $true; source = 'none' } | ConvertTo-Json -Depth 4 -Compress
   }
 } catch {
-  @{ current = $env:TN_CUR_VER; tag = ('v' + $env:TN_CUR_VER); name = ('v' + $env:TN_CUR_VER); date = ''; notes = 'Update check paused (network or GitHub rate limit). Please retry in a few minutes.'; htmlUrl = 'https://github.com/bhargavreddy45/threatnexa-apps/releases'; runStatus = ''; assets = @(); history = @() } | ConvertTo-Json -Depth 4 -Compress
+  # Fallback to public GitHub Atom feed (not subject to the 60/hr unauthenticated REST API rate limit)
+  try {
+    $atomRaw = Invoke-WebRequest -Uri 'https://github.com/bhargavreddy45/threatnexa-apps/releases.atom' -Headers @{ 'User-Agent' = 'ThreatNexa-Updater' } -TimeoutSec 12 -UseBasicParsing
+    [xml]$doc = $atomRaw.Content
+    $ns = New-Object System.Xml.XmlNamespaceManager($doc.NameTable)
+    $ns.AddNamespace('a', 'http://www.w3.org/2005/Atom')
+    $entries = @($doc.SelectNodes('//a:entry', $ns) | Select-Object -First 8)
+    $history = @()
+    foreach ($e in $entries) {
+      $idText = [string]$e.SelectSingleNode('a:id', $ns).InnerText
+      $tag = ($idText -split '/')[-1]
+      $title = [string]$e.SelectSingleNode('a:title', $ns).InnerText
+      $upd = [string]$e.SelectSingleNode('a:updated', $ns).InnerText
+      $date = if ($upd.Length -ge 10) { $upd.Substring(0, 10) } else { '' }
+      $rawContent = ''
+      $cNode = $e.SelectSingleNode('a:content', $ns)
+      if ($cNode) { $rawContent = [string]$cNode.InnerText }
+      $clean = ($rawContent -replace '<[^>]+>', ' ' -replace '&nbsp;', ' ' -replace '&amp;', '&' -replace '&lt;', '<' -replace '&gt;', '>' -replace '\s+', ' ').Trim()
+      if (-not $clean) { $clean = 'ThreatNexa Suite release.' }
+      $history += @{ tag = $tag; name = $title; date = $date; notes = $clean }
+    }
+    if ($history.Count -gt 0) {
+      $latest = $history[0]
+      @{ current = $env:TN_CUR_VER; tag = $latest.tag; name = $latest.name; date = $latest.date; notes = $latest.notes; htmlUrl = ('https://github.com/bhargavreddy45/threatnexa-apps/releases/tag/' + $latest.tag); runStatus = ''; assets = @(); history = $history; checkFailed = $false; source = 'atom' } | ConvertTo-Json -Depth 5 -Compress
+    } else {
+      throw 'No entries in releases feed'
+    }
+  } catch {
+    @{ current = $env:TN_CUR_VER; tag = ('v' + $env:TN_CUR_VER); name = ('v' + $env:TN_CUR_VER); date = ''; notes = 'Update check paused (network offline or GitHub temporarily unavailable). Please retry in a few minutes.'; htmlUrl = 'https://github.com/bhargavreddy45/threatnexa-apps/releases'; runStatus = ''; assets = @(); history = @(); checkFailed = $true; source = 'error' } | ConvertTo-Json -Depth 4 -Compress
+  }
 }
 "#;
     let out = std::process::Command::new("powershell.exe")
