@@ -37,6 +37,7 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -153,7 +154,7 @@ jobs:
   release:
     name: Publish Verified Release
     needs: [security-scan, build]
-    if: ${{ github.event_name == 'push' && !cancelled() }}
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Download All Built Installers & SBOM
