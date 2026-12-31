@@ -2605,7 +2605,7 @@
       }
     }
 
-    function saveSharedState() {
+    function saveSharedState(skipCloudPush = false) {
       if (!sharedStateReady) return;
       if (LOCKED_APP && LOCKED_APP !== 'admin' && state.clients.length === 0) return;
       const json = buildSharedPayload();
@@ -2614,6 +2614,12 @@
       try { localStorage.setItem('threatnexa_shared_state_v1', json); } catch (e) {}
       if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
         window.__TAURI__.core.invoke('save_shared_state', { json }).catch(() => {});
+      }
+      if (!skipCloudPush && (state.clients.length > 0 || state.staff.length > 0)) {
+        clearTimeout(window.__tnCloudPushTimer);
+        window.__tnCloudPushTimer = setTimeout(() => {
+          if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
+        }, 700);
       }
     }
 
@@ -4340,7 +4346,13 @@
       const fromEmail = _cfg.user || 'contact@threatnexa.in';
       if (!state.sentEmails) state.sentEmails = [];
       state.sentEmails.unshift({ id: 'em' + Date.now(), from: fromEmail, to: toEmail, subject, time: nowTimeStr() });
-      if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+      if (typeof window.tnMncSendEmailSmart === 'function') {
+        window.tnMncSendEmailSmart(toEmail, subject, body).then(() => {
+          showToast(okLabel || `Email sent to ${toEmail}!`, 'success');
+        }).catch((err) => {
+          showToast(`Email send error: ${err}`, 'warning');
+        });
+      } else if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
         window.__TAURI__.core.invoke('send_real_email', {
           toEmail,
           subject,
@@ -4732,7 +4744,7 @@
 
       // Save updated running apps immediately so L1/L2/Admin see them without lag
       if (changed) {
-        if (typeof saveSharedState === 'function') saveSharedState();
+        if (typeof saveSharedState === 'function') saveSharedState(true);
         renderAll();
       }
     }
@@ -5939,7 +5951,7 @@
         client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
       }
       if (!client) {
-        showToast(state.clients.length ? 'Executive email not found. Check spelling or ask ThreatNexa Admin.' : 'No clients synced yet. Create a client in ThreatNexa Admin desktop app first.', 'danger');
+        showToast(state.clients.length ? 'Executive email not found. Check spelling or ask ThreatNexa Admin.' : 'Click Cloud Sync below and enter your organization token to pull your account from ThreatNexa Cloud.', 'danger');
         return;
       }
       state.selectedClientId = client.id;
@@ -5991,7 +6003,7 @@
       }
       const staffMatch = state.staff.find(s => s.email.toLowerCase() === email.toLowerCase() && s.roleLevel === 'level2');
       if (!staffMatch) {
-        showToast('Level 2 email not found. Ask Level 1 Boss to appoint you first.', 'danger');
+        showToast('Account not found locally. Click Cloud Sync below to pull latest staff, or ask Level 1 Boss to appoint you.', 'danger');
         return;
       }
       if (staffMatch.clientId) state.selectedClientId = staffMatch.clientId;
@@ -6040,7 +6052,7 @@
       }
       const staffMatch = state.staff.find(s => s.email.toLowerCase() === email.toLowerCase() && s.roleLevel === 'level3');
       if (!staffMatch) {
-        showToast('Level 3 email not found. Ask Level 1 Boss or Level 2 Lead to appoint you first.', 'danger');
+        showToast('Account not found locally. Click Cloud Sync below to pull latest staff, or ask your Boss/Team Lead to appoint you.', 'danger');
         return;
       }
       if (staffMatch.clientId) state.selectedClientId = staffMatch.clientId;
@@ -6099,7 +6111,16 @@
       const cfg = (state.smtpConfig && state.smtpConfig.pass) ? state.smtpConfig : { host: 'smtp.gmail.com', port: 587, user: 'contact@threatnexa.in', pass: 'ykbllxfqjkzbnrug' };
       let sentViaSmtp = false;
       let smtpErrorMsg = '';
-      if (cfg.user && cfg.pass && window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+      if (typeof window.tnMncSendEmailSmart === 'function') {
+        statusEl.textContent = `Sending 6-digit verification code to ${email}...`;
+        try {
+          await window.tnMncSendEmailSmart(email, rawSubj, rawBody);
+          sentViaSmtp = true;
+        } catch (err) {
+          smtpErrorMsg = String(err || 'Email delivery failed');
+          showToast(`Email delivery error: ${smtpErrorMsg}`, 'danger');
+        }
+      } else if (cfg.user && cfg.pass && window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
         statusEl.textContent = `Sending 6-digit verification code to ${email}...`;
         try {
           await window.__TAURI__.core.invoke('send_real_email', {
