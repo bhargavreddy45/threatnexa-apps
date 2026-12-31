@@ -590,6 +590,30 @@
       top: 0 !important;
       width: 100% !important;
     }
+
+    /* === MNC Enterprise Polish === */
+    .tn-mnc-tile {
+      transition: border-color 0.16s ease, box-shadow 0.16s ease, transform 0.14s ease;
+    }
+    .tn-mnc-tile:hover {
+      border-color: rgba(6, 182, 212, 0.34);
+      box-shadow: 0 6px 20px rgba(2, 6, 23, 0.32);
+    }
+    .tn-btn-primary {
+      transition: filter 0.14s ease, transform 0.1s ease;
+    }
+    .tn-btn-primary:hover { filter: brightness(1.08); }
+    .tn-btn-primary:active { transform: translateY(1px); }
+    #tn-soc-clock {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 11px;
+      letter-spacing: 0.02em;
+    }
+    @media print {
+      #tn-mnc-rail, #tn-mnc-topbar, #side-chat-toggle, #side-chat-drawer, #side-chat-backdrop { display: none !important; }
+      body { padding-left: 0 !important; padding-top: 0 !important; background: #fff !important; color: #0f172a !important; }
+    }
   </style>
 </head>
 <body class="bg-slate-950 text-slate-100 antialiased min-h-screen flex flex-col">
@@ -7132,6 +7156,8 @@
     <span style="font-weight:700;color:#f8fafc;letter-spacing:-0.01em;">Enterprise Console</span>
     <span id="tn-top-role" class="tn-top-pill" style="text-transform:uppercase;color:#67e8f9;border-color:rgba(6,182,212,0.35);">ROLE</span>
     <button type="button" id="tn-engine-pill" class="tn-top-pill" style="cursor:pointer;" onclick="window.tnMncToggleEngine()" title="Click to Pause/Resume live background security engine"><span id="tn-engine-dot" class="tn-dot"></span><span id="tn-engine-txt">Services: Starting</span></button>
+    <button type="button" id="tn-cloud-status-pill" class="tn-top-pill" style="cursor:pointer;" onclick="window.tnMncOpenCloud()" title="Cloudflare D1 Sync Status — click to configure"><span id="tn-cloud-dot" style="display:inline-block;width:7px;height:7px;border-radius:999px;background:#f59e0b;margin-right:4px;"></span><span id="tn-cloud-txt">Cloud: Setup</span></button>
+    <span id="tn-soc-clock" class="tn-top-pill" title="Dual SOC Correlation Clock (IST / UTC)">--:-- IST · --:-- UTC</span>
   </div>
   <div style="display:flex;align-items:center;gap:8px;">
     <button type="button" id="tn-notif-btn" class="tn-top-pill" style="cursor:pointer;position:relative;" onclick="window.tnMncOpenNotifications()" title="Notifications: Meetings, Calls, Updates &amp; High Alerts">&#128276; <span id="tn-notif-badge" style="padding:0 5px;border-radius:999px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;margin-left:2px;display:none;">0</span></button>
@@ -8032,12 +8058,18 @@
     incidentFilter = filter || 'ALL';
     const body = document.getElementById('tn-incidents-body');
     if (!body) return;
-    const list = loadIncidents().filter(i => incidentFilter === 'ALL' || i.status === incidentFilter);
+    const allInc = loadIncidents();
+    const openCnt = allInc.filter(i => i.status !== 'Resolved' && i.status !== 'Closed').length;
+    const chCnt = allInc.filter(i => (i.severity === 'Critical' || i.severity === 'High') && i.status !== 'Resolved' && i.status !== 'Closed').length;
+    const list = allInc.filter(i => incidentFilter === 'ALL' || i.status === incidentFilter);
+    const slaRibbon = '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;border-radius:9px;background:rgba(15,23,42,0.72);border:1px solid rgba(148,163,184,0.18);font-size:11.5px;color:#cbd5e1;">' +
+      '<span><strong style="color:#f8fafc;">' + openCnt + '</strong> Open · <strong style="color:' + (chCnt ? '#fca5a5' : '#86efac') + ';">' + chCnt + '</strong> Critical/High</span>' +
+      '<span style="color:#94a3b8;">SLA Targets: Crit 15m · High 1h · Med 4h · Low 24h</span></div>';
     if (!list.length) {
       body.innerHTML = '<div style="padding:22px;text-align:center;color:#94a3b8;border:1px dashed #334155;border-radius:10px;">No incidents in this view. Create a case above to track triage and SLA.</div>';
       return;
     }
-    body.innerHTML = list.map(i => {
+    body.innerHTML = slaRibbon + list.map(i => {
       const created = new Date(i.createdAt);
       const mins = Math.max(0, Math.round((Date.now() - created.getTime()) / 60000));
       const slaLeft = i.slaMinutes - mins;
@@ -10065,6 +10097,39 @@
   };
   setTimeout(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 1800);
   setInterval(() => { if (typeof window.tnMncUpdateNotifBadge === 'function') window.tnMncUpdateNotifBadge(); }, 25000);
+
+  
+  // --- MNC Runtime Status: Dual SOC Clock, Cloud Sync Pill & Role Label ---
+  const ROLE_TITLES = {
+    admin: 'SOC COMMAND',
+    level1: 'EXECUTIVE CONSOLE',
+    level2: 'TEAM LEAD OPS',
+    level3: 'EMPLOYEE WORKSPACE'
+  };
+  function updateMncTopbarMeta() {
+    const rEl = document.getElementById('tn-top-role');
+    if (rEl && typeof currentUserRole === 'function') {
+      const r = currentUserRole();
+      rEl.textContent = ROLE_TITLES[r] || r.toUpperCase();
+    }
+    const clk = document.getElementById('tn-soc-clock');
+    if (clk) {
+      const now = new Date();
+      const ist = now.toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+      const utc = now.toISOString().slice(11, 16);
+      clk.textContent = ist + ' IST · ' + utc + ' UTC';
+    }
+    const cDot = document.getElementById('tn-cloud-dot');
+    const cTxt = document.getElementById('tn-cloud-txt');
+    if (cDot && cTxt && typeof getSyncCfg === 'function') {
+      const cfg = getSyncCfg();
+      const ready = Boolean(cfg && cfg.url && cfg.token);
+      cDot.style.background = ready ? '#10b981' : '#f59e0b';
+      cTxt.textContent = ready ? 'Cloud: Live D1' : 'Cloud: Local';
+    }
+  }
+  setTimeout(updateMncTopbarMeta, 400);
+  setInterval(updateMncTopbarMeta, 15000);
 
   // --- Command Palette ---
   const COMMANDS = [
