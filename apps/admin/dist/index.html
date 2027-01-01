@@ -3823,7 +3823,7 @@
       const l1SyncEl = document.getElementById('l1-sync-status');
       if (l1SyncEl) {
         const tauriOk = !!(window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function');
-        l1SyncEl.textContent = `${tauriOk ? 'Desktop Sync' : 'Cloud Sync'}: ${state.clients.length ? 'Directory ready — sign in with your credentials.' : 'Click Cloud Sync to pull your workspace.'}`;
+        l1SyncEl.textContent = '';
       }
       saveLocalSession();
       if (window.lucide) lucide.createIcons();
@@ -6006,7 +6006,7 @@
         client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
       }
       if (!client) {
-        showToast(state.clients.length ? 'Executive email not found. Check spelling or ask ThreatNexa Admin.' : 'Click Cloud Sync below and enter your organization token to pull your account from ThreatNexa Cloud.', 'danger');
+        showToast('Executive email not found. Verify your email address or ask ThreatNexa Admin to resend your login.', 'danger');
         return;
       }
       state.selectedClientId = client.id;
@@ -6058,7 +6058,7 @@
       }
       const staffMatch = state.staff.find(s => s.email.toLowerCase() === email.toLowerCase() && s.roleLevel === 'level2');
       if (!staffMatch) {
-        showToast('Account not found locally. Click Cloud Sync below to pull latest staff, or ask Level 1 Boss to appoint you.', 'danger');
+        showToast('Team Lead account not found. Verify your email address or ask your Level 1 Boss to confirm your appointment.', 'danger');
         return;
       }
       if (staffMatch.clientId) state.selectedClientId = staffMatch.clientId;
@@ -6107,7 +6107,7 @@
       }
       const staffMatch = state.staff.find(s => s.email.toLowerCase() === email.toLowerCase() && s.roleLevel === 'level3');
       if (!staffMatch) {
-        showToast('Account not found locally. Click Cloud Sync below to pull latest staff, or ask your Boss/Team Lead to appoint you.', 'danger');
+        showToast('Employee account not found. Verify your email address or ask your Boss or Team Lead to confirm your appointment.', 'danger');
         return;
       }
       if (staffMatch.clientId) state.selectedClientId = staffMatch.clientId;
@@ -10204,7 +10204,7 @@
         if (cArr.length) state.clients = cArr;
         if (sArr.length) state.staff = sArr;
         if (cArr.length || sArr.length) {
-          if (typeof saveSharedState === 'function') saveSharedState();
+          if (typeof saveSharedState === 'function') saveSharedState(true);
           else if (typeof persistState === 'function') persistState();
           if (!silent && typeof showToast === 'function') {
             showToast('Synced ' + cArr.length + ' client(s) & ' + sArr.length + ' staff account(s) from ThreatNexa Cloud!', 'success');
@@ -10218,29 +10218,37 @@
     }
     return 0;
   };
-  // Mount compact "Sync Clients from Cloud" link on L1 / L2 / L3 login screens
+  // Auto-sync silently on boot; only show subtle setup link if truly disconnected AND no accounts exist locally
   document.addEventListener('DOMContentLoaded', () => {
+    const cfg = getSyncCfg();
+    if (cfg.url && cfg.token) {
+      window.tnMncPullClientsCloud(true);
+    }
+    window.tnMncRefreshLoginSyncBar = function() {
+      const c = getSyncCfg();
+      const connected = !!(c && c.url && c.token);
+      const hasAccounts = (typeof state !== 'undefined' && ((state.clients && state.clients.length > 0) || (state.staff && state.staff.length > 0)));
+      document.querySelectorAll('.tn-cloud-login-sync').forEach(el => {
+        el.style.display = (connected || hasAccounts) ? 'none' : 'block';
+      });
+    };
     ['login-level1', 'login-level2', 'login-level3'].forEach(id => {
       const box = document.getElementById(id);
       if (!box || box.querySelector('.tn-cloud-login-sync')) return;
       const bar = document.createElement('div');
       bar.className = 'tn-cloud-login-sync';
-      bar.style.cssText = 'margin-top:12px;padding:10px 12px;border-radius:10px;border:1px solid rgba(148,163,184,0.22);background:rgba(15,23,42,0.55);font-size:11.5px;color:#cbd5e1;';
+      bar.style.cssText = 'margin-top:10px;text-align:center;font-size:11px;color:#64748b;';
       bar.innerHTML =
-        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">' +
-          '<span>First time on this PC? Pull client logins from Cloud:</span>' +
-          '<button type="button" style="padding:4px 9px;border-radius:7px;border:1px solid rgba(6,182,212,0.45);background:rgba(6,182,212,0.14);color:#67e8f9;font-weight:600;cursor:pointer;" onclick="window.tnMncToggleLoginSyncCfg(this)">Cloud Sync</button>' +
-        '</div>' +
-        '<div class="tn-cls-form" style="display:none;margin-top:8px;flex-direction:column;gap:6px;">' +
+        '<button type="button" style="background:none;border:none;color:#64748b;font-size:11px;cursor:pointer;text-decoration:underline;" onclick="window.tnMncToggleLoginSyncCfg(this)">First-time device setup</button>' +
+        '<div class="tn-cls-form" style="display:none;margin-top:8px;padding:10px;border-radius:10px;border:1px solid rgba(148,163,184,0.22);background:rgba(15,23,42,0.75);flex-direction:column;gap:6px;text-align:left;">' +
           '<input class="tn-cls-url" type="text" placeholder="Worker URL" value="https://threatnexa-api-proxy.reddybhargav657.workers.dev" style="padding:6px 8px;border-radius:7px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:11.5px;" />' +
-          '<input class="tn-cls-tok" type="password" placeholder="THREATNEXA_API_TOKEN" style="padding:6px 8px;border-radius:7px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:11.5px;" />' +
-          '<button type="button" style="padding:6px 10px;border-radius:7px;background:#06b6d4;color:#020617;font-weight:700;cursor:pointer;border:none;" onclick="window.tnMncConnectAndPull(this)">Connect &amp; Pull Clients</button>' +
+          '<input class="tn-cls-tok" type="password" placeholder="Organization Sync Token" style="padding:6px 8px;border-radius:7px;border:1px solid #334155;background:#0f172a;color:#f8fafc;font-size:11.5px;" />' +
+          '<button type="button" style="padding:6px 10px;border-radius:7px;background:#06b6d4;color:#020617;font-weight:700;cursor:pointer;border:none;" onclick="window.tnMncConnectAndPull(this)">Connect Device</button>' +
         '</div>';
       box.appendChild(bar);
     });
-    // Auto-pull silently if already configured
-    const cfg = getSyncCfg();
-    if (cfg.url && cfg.token) window.tnMncPullClientsCloud(true);
+    window.tnMncRefreshLoginSyncBar();
+    setTimeout(() => { if (typeof window.tnMncRefreshLoginSyncBar === 'function') window.tnMncRefreshLoginSyncBar(); }, 1200);
   });
   window.tnMncToggleLoginSyncCfg = function(btn) {
     const form = btn.closest('.tn-cloud-login-sync').querySelector('.tn-cls-form');
@@ -10253,6 +10261,7 @@
     if (!url || !token) { if (typeof showToast === 'function') showToast('Enter Worker URL and token.', 'warning'); return; }
     localStorage.setItem(TN_SYNC_STORE, JSON.stringify({ url, token }));
     await window.tnMncPullClientsCloud(false);
+    if (typeof window.tnMncRefreshLoginSyncBar === 'function') window.tnMncRefreshLoginSyncBar();
   };
 
   
@@ -10454,7 +10463,7 @@
       const cfg = getSyncCfg();
       const ready = Boolean(cfg && cfg.url && cfg.token);
       cDot.style.background = ready ? '#10b981' : '#f59e0b';
-      cTxt.textContent = ready ? 'Cloud: Live D1' : 'Cloud: Local';
+      cTxt.textContent = ready ? 'Cloud: Live D1' : 'Cloud: Offline';
     }
   }
   setTimeout(updateMncTopbarMeta, 400);
