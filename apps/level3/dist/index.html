@@ -4625,7 +4625,17 @@
     }
 
     let laptopScanInFlight = false;
+    window.scanMyRealLaptop = async function() {
+      if (typeof window.runRealLaptopScan === 'function') {
+        await window.runRealLaptopScan(false);
+        if (typeof window.tnMncSyncThisLaptop === 'function') window.tnMncSyncThisLaptop(true);
+      }
+    };
     window.runRealLaptopScan = async function(silent = true) {
+      if (LOCKED_APP === 'admin' || state.activeApp === 'admin') {
+        if (!silent && typeof showToast === 'function') showToast('Admin laptop is excluded from client device scans.', 'info');
+        return;
+      }
       if (laptopScanInFlight) return;
       if (!(window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function')) return;
       const client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
