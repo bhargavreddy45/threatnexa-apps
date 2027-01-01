@@ -5998,6 +5998,7 @@
     document.getElementById('form-login-level1').addEventListener('submit', async (e) => {
       e.preventDefault();
       await loadSharedState(false);
+      if (typeof window.tnMncBootstrapCloudCfg === 'function') await window.tnMncBootstrapCloudCfg();
       if (typeof window.tnMncPullClientsCloud === 'function') await window.tnMncPullClientsCloud(true);
       const email = document.getElementById('l1-login-email').value.trim();
       const pass = document.getElementById('l1-login-pass').value.trim();
@@ -6049,6 +6050,7 @@
     document.getElementById('form-login-level2').addEventListener('submit', async (e) => {
       e.preventDefault();
       await loadSharedState(false);
+      if (typeof window.tnMncBootstrapCloudCfg === 'function') await window.tnMncBootstrapCloudCfg();
       if (typeof window.tnMncPullClientsCloud === 'function') await window.tnMncPullClientsCloud(true);
       const email = document.getElementById('l2-login-email').value.trim();
       const pass = document.getElementById('l2-login-pass').value.trim();
@@ -6098,6 +6100,7 @@
     document.getElementById('form-login-level3').addEventListener('submit', async (e) => {
       e.preventDefault();
       await loadSharedState(false);
+      if (typeof window.tnMncBootstrapCloudCfg === 'function') await window.tnMncBootstrapCloudCfg();
       if (typeof window.tnMncPullClientsCloud === 'function') await window.tnMncPullClientsCloud(true);
       const email = document.getElementById('l3-login-email').value.trim();
       const pass = document.getElementById('l3-login-pass').value.trim();
@@ -9867,6 +9870,30 @@
   function getSyncCfg() {
     try { return JSON.parse(localStorage.getItem(TN_SYNC_STORE) || '{}'); } catch (_) { return {}; }
   }
+  let _tnCloudBootPromise = null;
+  window.tnMncBootstrapCloudCfg = async function() {
+    const existing = getSyncCfg();
+    if (existing && existing.url && existing.token) return existing;
+    if (_tnCloudBootPromise) return _tnCloudBootPromise;
+    _tnCloudBootPromise = (async () => {
+      try {
+        if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
+          const raw = await window.__TAURI__.core.invoke('get_cloud_sync_config');
+          const cfg = JSON.parse(raw || '{}');
+          const url = String(cfg.url || '').trim().replace(/\/+$/, '');
+          const token = String(cfg.token || '').trim();
+          if (url && token) {
+            localStorage.setItem(TN_SYNC_STORE, JSON.stringify({ url, token }));
+            if (typeof window.tnMncRefreshLoginSyncBar === 'function') window.tnMncRefreshLoginSyncBar();
+            if (typeof window.tnMncUpdateCloudPill === 'function') window.tnMncUpdateCloudPill();
+            return { url, token };
+          }
+        }
+      } catch (_) {}
+      return getSyncCfg();
+    })();
+    return _tnCloudBootPromise;
+  };
   window.tnMncSaveSyncCfg = function() {
     const url = String(document.getElementById('tn-sync-url').value || '').trim().replace(/\/+$/, '');
     const token = String(document.getElementById('tn-sync-token').value || '').trim();
@@ -10188,14 +10215,14 @@
   // --- Cross-Laptop Client & Staff Directory Sync (/api/state) ---
   window.tnMncPushClientsCloud = async function() {
     try {
-      const cfg = getSyncCfg();
+      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg() : getSyncCfg();
       if (!cfg || !cfg.url || !cfg.token || typeof state === 'undefined') return;
       await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [] }) });
     } catch (_) {}
   };
   window.tnMncPullClientsCloud = async function(silent) {
     try {
-      const cfg = getSyncCfg();
+      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg() : getSyncCfg();
       if (!cfg || !cfg.url || !cfg.token) return 0;
       const rem = await d1Fetch('/api/state');
       if (rem && typeof state !== 'undefined') {
@@ -10220,10 +10247,13 @@
   };
   // Auto-sync silently on boot; only show subtle setup link if truly disconnected AND no accounts exist locally
   document.addEventListener('DOMContentLoaded', () => {
-    const cfg = getSyncCfg();
-    if (cfg.url && cfg.token) {
-      window.tnMncPullClientsCloud(true);
-    }
+    (async () => {
+      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg() : getSyncCfg();
+      if (cfg && cfg.url && cfg.token) {
+        await window.tnMncPullClientsCloud(true);
+      }
+      if (typeof window.tnMncRefreshLoginSyncBar === 'function') window.tnMncRefreshLoginSyncBar();
+    })();
     window.tnMncRefreshLoginSyncBar = function() {
       const c = getSyncCfg();
       const connected = !!(c && c.url && c.token);

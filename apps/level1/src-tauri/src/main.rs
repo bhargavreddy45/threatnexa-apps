@@ -261,6 +261,20 @@ fn get_app_version(app: tauri::AppHandle) -> String {
 }
 
 #[tauri::command]
+fn get_cloud_sync_config() -> String {
+  let esc = |s: &str| -> String {
+    s.replace('\\', "\\\\")
+      .replace('"', "\\\"")
+      .replace('\n', "\\n")
+      .replace('\r', "\\r")
+      .replace('\t', "\\t")
+  };
+  let url = option_env!("THREATNEXA_API_URL").unwrap_or("").trim();
+  let token = option_env!("THREATNEXA_CLIENT_TOKEN").unwrap_or("").trim();
+  format!("{{\"url\":\"{}\",\"token\":\"{}\"}}", esc(url), esc(token))
+}
+
+#[tauri::command]
 async fn check_for_app_update(app: tauri::AppHandle) -> Result<String, String> {
   tauri::async_runtime::spawn_blocking(move || -> Result<String, String> {
   let current = app.package_info().version.to_string();
@@ -1077,6 +1091,7 @@ fn main() {
       stop_running_app,
       send_real_email,
       get_app_version,
+      get_cloud_sync_config,
       check_for_app_update,
       download_and_run_update,
       scan_laptop_security,
