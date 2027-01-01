@@ -2842,6 +2842,7 @@
       saveSharedState();
       if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       showToast(`Joined ${client.name} intervention! Opening live side chat.`, 'success');
+      if (typeof window.tnMncSendTelegramAlert === 'function') window.tnMncSendTelegramAlert('level1', { clientId: client.id, clientName: client.name, title: 'SOC Joined Intervention', message: 'ThreatNexa SOC joined the live channel for ' + client.name + '.', severity: 'High', dedupeKey: 'ack-' + client.id });
       renderAll();
       openSideChatDrawer();
     };
@@ -6493,6 +6494,7 @@
       saveSharedState();
       if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       showToast('Intervention request sent to ThreatNexa Admin Portal!', 'warning');
+      if (typeof window.tnMncSendTelegramAlert === 'function') window.tnMncSendTelegramAlert('admin', { clientId: client.id, clientName: client.name, title: 'Intervention Requested', message: client.name + ' requested immediate ThreatNexa SOC intervention.', severity: 'Critical', dedupeKey: 'esc-' + client.id });
       renderAll();
       openSideChatDrawer();
     });
@@ -6957,6 +6959,7 @@
       renderAll();
       openSideChatDrawer();
       showToast('Case sent to # Team Room!', 'success');
+      if (typeof window.tnMncSendTelegramAlert === 'function') { ['admin','level1','level2'].forEach(lv => window.tnMncSendTelegramAlert(lv, { clientId: client.id, clientName: client.name, title: a.attackType, message: a.whatsHappening || ('Device: ' + (a.deviceName || 'client endpoint')), severity: a.severity || 'High', dedupeKey: 'case-' + a.id })); }
     };
 
     window.renderCaseChatBox = function(containerId, appKey) {
@@ -7387,6 +7390,10 @@
   <button type="button" class="tn-rail-btn" data-tn-view="meetings" onclick="window.tnMncOpenMeetings()" title="In-App Role-Based Meetings">
     <svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
     <span class="tn-rail-label">Meetings</span>
+  </button>
+  <button type="button" class="tn-rail-btn" data-tn-view="telegram" onclick="window.tnMncOpenTelegram()" title="Free Mobile Alerts (Telegram)">
+    <svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4 20-7z"/></svg>
+    <span class="tn-rail-label">Mobile Alerts</span>
   </button>
 
   <div class="tn-rail-section">Security Ops</div>
@@ -8155,6 +8162,59 @@
       </div>
     </div>
     <div id="tn-fleet-body" style="margin-top:14px;"></div>
+  </div>
+</div>
+
+<!-- Free Mobile Alerts (Telegram Bot API) -->
+<div id="tn-telegram-overlay" class="tn-mnc-overlay" onclick="if(event.target===this)window.tnMncCloseAll()">
+  <div class="tn-mnc-dialog" style="max-width:620px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--tn-border);">
+      <div>
+        <strong style="font-size:18px;">Mobile Alerts (Telegram Bot)</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Free instant security alerts routed strictly to each level's registered phone</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span id="tn-tg-status-badge" class="tn-mnc-badge-warn">Checking...</span>
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
+      </div>
+    </div>
+    <div style="margin-top:14px;display:flex;flex-direction:column;gap:12px;font-size:12.5px;">
+      <div class="tn-mnc-tile" style="line-height:1.5;color:#cbd5e1;">
+        <strong style="color:#f8fafc;">Quick 3-step setup (once per person):</strong>
+        <div style="margin-top:4px;font-size:12px;color:#94a3b8;">
+          1. Open Telegram, search your ThreatNexa bot, and send <code>/start</code>.<br/>
+          2. Click <strong>Detect Chat ID</strong> below to pick your chat.<br/>
+          3. Enter your registered mobile number and click <strong>Save &amp; Link</strong>.
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div>
+          <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px;font-weight:600;">Registered Mobile Number</label>
+          <input id="tn-tg-phone" class="tn-input" style="width:100%;" type="tel" placeholder="+91XXXXXXXXXX" />
+        </div>
+        <div>
+          <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px;font-weight:600;">Alert Severity Threshold</label>
+          <select id="tn-tg-sev" class="tn-input" style="width:100%;">
+            <option value="critical">Critical Only</option>
+            <option value="high">High &amp; Critical</option>
+            <option value="all">All Alerts &amp; Shared Cases</option>
+          </select>
+        </div>
+      </div>
+      <div>
+        <label style="display:block;font-size:11px;color:#94a3b8;margin-bottom:4px;font-weight:600;">Telegram Chat ID (numeric)</label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <input id="tn-tg-chatid" class="tn-input" style="flex:1;min-width:180px;" type="text" placeholder="e.g. 123456789" />
+          <button type="button" class="tn-btn-ghost" onclick="window.tnMncDetectTelegramChats()">Detect Chat ID</button>
+        </div>
+      </div>
+      <div id="tn-tg-detected" style="display:none;flex-direction:column;gap:6px;"></div>
+      <div id="tn-tg-msg" style="font-size:12px;color:#94a3b8;"></div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--tn-border);">
+        <button type="button" class="tn-btn-ghost" onclick="window.tnMncTestTelegramAlert()">Send Test Alert</button>
+        <button type="button" class="tn-btn-primary" onclick="window.tnMncSaveTelegramLink()">Save &amp; Link</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -10406,6 +10466,190 @@
       '</tbody></table>';
   };
 
+
+  // --- Free Mobile Alerts via Telegram Bot API (Cloudflare Worker proxy, zero embedded tokens) ---
+  const TN_TG_STORE = 'tn_telegram_link_v1';
+  function tnTgLoadLocal() {
+    try { return JSON.parse(localStorage.getItem(TN_TG_STORE) || '{}') || {}; } catch (_) { return {}; }
+  }
+  function tnTgSaveLocal(obj) {
+    try { localStorage.setItem(TN_TG_STORE, JSON.stringify(obj || {})); } catch (_) {}
+  }
+  function tnTgCurrentRole() {
+    return String(window.THREATNEXA_LOCKED_APP || (typeof state !== 'undefined' && state.activeApp) || 'admin').toLowerCase();
+  }
+  function tnTgSevAllowed(threshold, severity) {
+    const t = String(threshold || 'high').toLowerCase();
+    const s = String(severity || 'info').toLowerCase();
+    if (t === 'all') return true;
+    if (t === 'critical') return s.includes('crit');
+    return s.includes('crit') || s.includes('high') || s.includes('urg');
+  }
+  function tnTgGetMyRecord() {
+    const role = tnTgCurrentRole();
+    const local = tnTgLoadLocal()[role] || {};
+    if (role === 'level1' && typeof state !== 'undefined') {
+      const c = (state.clients || []).find(x => x.id === state.selectedClientId) || (state.clients || [])[0];
+      if (c) return { phone: c.bossPhone || local.phone || '', chatId: c.bossTelegramChatId || local.chatId || '', severity: c.bossTelegramSeverity || local.severity || 'high' };
+    }
+    if ((role === 'level2' || role === 'level3') && typeof state !== 'undefined') {
+      const email = String((state.auth && state.auth[role] && state.auth[role].email) || '').trim().toLowerCase();
+      const s = (state.staff || []).find(x => String(x.email || '').trim().toLowerCase() === email && x.roleLevel === role);
+      if (s) return { phone: s.phone || local.phone || '', chatId: s.telegramChatId || local.chatId || '', severity: s.telegramSeverity || local.severity || 'high' };
+    }
+    return { phone: local.phone || '', chatId: local.chatId || '', severity: local.severity || 'high' };
+  }
+  window.tnMncOpenTelegram = async function() {
+    window.tnMncCloseAll();
+    if (typeof setActiveRail === 'function') setActiveRail('telegram');
+    const ov = document.getElementById('tn-telegram-overlay');
+    if (ov) ov.classList.add('open');
+    const rec = tnTgGetMyRecord();
+    const ph = document.getElementById('tn-tg-phone');
+    const ci = document.getElementById('tn-tg-chatid');
+    const sv = document.getElementById('tn-tg-sev');
+    const msg = document.getElementById('tn-tg-msg');
+    const det = document.getElementById('tn-tg-detected');
+    if (ph) ph.value = rec.phone || '';
+    if (ci) ci.value = rec.chatId || '';
+    if (sv) sv.value = rec.severity || 'high';
+    if (msg) msg.textContent = '';
+    if (det) { det.style.display = 'none'; det.innerHTML = ''; }
+    const badge = document.getElementById('tn-tg-status-badge');
+    if (badge) { badge.className = 'tn-mnc-badge-warn'; badge.textContent = 'Checking...'; }
+    try {
+      const st = await d1Fetch('/api/telegram/status');
+      if (badge) {
+        if (st && st.configured) {
+          badge.className = 'tn-mnc-badge-ok';
+          badge.textContent = 'Bot Connected';
+        } else {
+          badge.className = 'tn-mnc-badge-warn';
+          badge.textContent = 'Secret Needed';
+          if (msg) msg.textContent = 'Set TELEGRAM_BOT_TOKEN on your Cloudflare Worker to enable live delivery.';
+        }
+      }
+    } catch (e) {
+      if (badge) { badge.className = 'tn-mnc-badge-crit'; badge.textContent = 'Offline'; }
+      if (msg) msg.textContent = 'Cloud Worker check failed: ' + String((e && e.message) || 'Check connection');
+    }
+  };
+  window.tnMncPickTgChat = function(cid) { const el = document.getElementById('tn-tg-chatid'); if (el) el.value = String(cid || ''); if (typeof showToast === 'function') showToast('Chat ID selected!', 'success'); };
+  window.tnMncDetectTelegramChats = async function() {
+    const det = document.getElementById('tn-tg-detected');
+    const msg = document.getElementById('tn-tg-msg');
+    if (msg) msg.textContent = 'Checking recent /start messages on Telegram bot...';
+    try {
+      const res = await d1Fetch('/api/telegram/updates');
+      const chats = (res && Array.isArray(res.chats)) ? res.chats : [];
+      if (!chats.length) {
+        if (msg) msg.textContent = 'No messages found yet. Open Telegram, send /start to your bot, then click Detect Chat ID again.';
+        return;
+      }
+      if (det) {
+        det.style.display = 'flex';
+        det.innerHTML = '<div style="font-size:11px;color:#94a3b8;font-weight:600;">Select your Telegram chat:</div>' +
+          chats.map(c =>
+            '<button type="button" class="tn-mnc-tile" style="text-align:left;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;" data-cid="' + esc(c.chatId) + '" onclick="document.getElementById(\'tn-tg-chatid\').value=this.dataset.cid;if(typeof showToast===\'function\')showToast(\'Chat ID selected!\',\'success\');">' +
+              '<span><strong>' + esc(c.firstName || 'User') + '</strong>' + (c.username ? ' (@' + esc(c.username) + ')' : '') + ' · <span style="color:#94a3b8;font-size:11px;">' + esc(c.lastText || '') + '</span></span>' +
+              '<code style="color:#67e8f9;font-size:11px;">' + esc(c.chatId) + '</code>' +
+            '</button>'
+          ).join('');
+      }
+      if (msg) msg.textContent = 'Found ' + chats.length + ' chat(s). Tap yours above, then click Save & Link.';
+    } catch (e) {
+      if (msg) msg.textContent = 'Could not fetch Telegram updates: ' + String((e && e.message) || 'error');
+    }
+  };
+  window.tnMncSaveTelegramLink = async function() {
+    const role = tnTgCurrentRole();
+    const phone = String((document.getElementById('tn-tg-phone') || {}).value || '').trim();
+    const chatId = String((document.getElementById('tn-tg-chatid') || {}).value || '').trim();
+    const severity = String((document.getElementById('tn-tg-sev') || {}).value || 'high');
+    const msg = document.getElementById('tn-tg-msg');
+    if (chatId && !/^-?\d{5,20}$/.test(chatId)) {
+      if (msg) msg.textContent = 'Enter a valid numeric Telegram Chat ID (or click Detect Chat ID).';
+      return;
+    }
+    const store = tnTgLoadLocal();
+    store[role] = { phone, chatId, severity };
+    tnTgSaveLocal(store);
+    if (typeof state !== 'undefined') {
+      if (role === 'level1') {
+        const c = (state.clients || []).find(x => x.id === state.selectedClientId) || (state.clients || [])[0];
+        if (c) { c.bossPhone = phone; c.bossTelegramChatId = chatId; c.bossTelegramSeverity = severity; }
+      } else if (role === 'level2' || role === 'level3') {
+        const email = String((state.auth && state.auth[role] && state.auth[role].email) || '').trim().toLowerCase();
+        const s = (state.staff || []).find(x => String(x.email || '').trim().toLowerCase() === email && x.roleLevel === role);
+        if (s) { s.phone = phone; s.telegramChatId = chatId; s.telegramSeverity = severity; }
+      }
+      if (typeof saveSharedState === 'function') saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') await window.tnMncPushClientsCloud();
+    }
+    if (msg) msg.textContent = 'Saved! Mobile alerts linked for ' + role.toUpperCase() + (phone ? ' (' + phone + ')' : '') + '.';
+    if (typeof showToast === 'function') showToast('Mobile alert settings saved!', 'success');
+  };
+  window.tnMncTestTelegramAlert = async function() {
+    const role = tnTgCurrentRole();
+    const chatId = String((document.getElementById('tn-tg-chatid') || {}).value || '').trim();
+    const msg = document.getElementById('tn-tg-msg');
+    if (!chatId && role !== 'admin') {
+      if (msg) msg.textContent = 'Enter or detect your Telegram Chat ID first.';
+      return;
+    }
+    if (msg) msg.textContent = 'Sending test alert to Telegram...';
+    try {
+      const res = await d1Fetch('/api/telegram/send', {
+        method: 'POST',
+        body: JSON.stringify({
+          chatId,
+          level: role,
+          title: 'ThreatNexa Test Alert',
+          message: 'Your registered mobile alert channel for ' + role.toUpperCase() + ' is live and working.',
+          severity: 'High',
+          bypassCooldown: true
+        })
+      });
+      if (msg) msg.textContent = (res && res.status === 'sent') ? 'Test alert sent! Check Telegram on your phone.' : 'Response: ' + JSON.stringify(res);
+      if (typeof showToast === 'function') showToast('Test alert sent to Telegram!', 'success');
+    } catch (e) {
+      if (msg) msg.textContent = 'Test failed: ' + String((e && e.message) || 'error');
+    }
+  };
+  window.tnMncSendTelegramAlert = async function(targetLevel, opts) {
+    try {
+      const o = opts || {};
+      const sev = o.severity || 'High';
+      const role = String(targetLevel || '').toLowerCase();
+      const targets = [];
+      if (role === 'admin') {
+        const localAdmin = tnTgLoadLocal().admin || {};
+        targets.push({ chatId: localAdmin.chatId || '', sev: localAdmin.severity || 'high', level: 'admin' });
+      } else if (role === 'level1' && typeof state !== 'undefined') {
+        const c = (state.clients || []).find(x => x.id === o.clientId) || (state.clients || []).find(x => x.id === state.selectedClientId);
+        if (c && c.bossTelegramChatId) targets.push({ chatId: c.bossTelegramChatId, sev: c.bossTelegramSeverity || 'high', level: 'level1', clientName: c.name });
+      } else if ((role === 'level2' || role === 'level3') && typeof state !== 'undefined') {
+        (state.staff || []).filter(s => s.roleLevel === role && (!o.clientId || s.clientId === o.clientId) && s.telegramChatId).forEach(s => {
+          targets.push({ chatId: s.telegramChatId, sev: s.telegramSeverity || 'high', level: role, clientName: o.clientName || '' });
+        });
+      }
+      for (const t of targets) {
+        if (!tnTgSevAllowed(t.sev, sev)) continue;
+        await d1Fetch('/api/telegram/send', {
+          method: 'POST',
+          body: JSON.stringify({
+            chatId: t.chatId,
+            level: t.level,
+            title: o.title || 'ThreatNexa Security Alert',
+            message: o.message || '',
+            severity: sev,
+            clientName: t.clientName || o.clientName || '',
+            dedupeKey: o.dedupeKey || ''
+          })
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  };
 
   // --- Smart Email via Cloudflare Worker Proxy (fallback when local build has no embedded keys) ---
   window.tnMncSendEmailSmart = async function(to, subject, text) {

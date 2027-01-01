@@ -45,6 +45,9 @@ function isValidEmail(email) {
 
 const VALID_SEVERITIES = new Set(["Critical", "High", "Medium", "Low"]);
 const VALID_STATUSES = new Set(["New", "Investigating", "Contained", "Resolved"]);
+const TG_COOLDOWN_MS = 15 * 60 * 1000;
+const tgDedupeMap = new Map();
+function tgEsc(v) { return String(v || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
 
 export default {
   async fetch(request, env) {
@@ -59,6 +62,7 @@ export default {
         service: "threatnexa-enterprise-api",
         d1Connected: Boolean(env.DB),
         resendConfigured: Boolean(env.RESEND_API_KEY),
+        telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN),
         timestamp: new Date().toISOString(),
         requestId,
       });
@@ -444,6 +448,94 @@ export default {
         }
         return respond(200, { status: "synced", count, clientsCount: hasClients ? body.clients.length : null, staffCount: hasStaff ? body.staff.length : null, updated_at: now, requestId });
       }
+    }
+
+    // 10. Zero-Trust Free Mobile Alerts via Telegram Bot API
+    if (url.pathname === "/api/telegram/status" && request.method === "GET") {
+      return respond(200, {
+        configured: Boolean(env.TELEGRAM_BOT_TOKEN),
+        adminChatConfigured: Boolean(env.TELEGRAM_ADMIN_CHAT_ID),
+        requestId,
+      });
+    }
+
+    if (url.pathname === "/api/telegram/updates" && request.method === "GET") {
+      if (!env.TELEGRAM_BOT_TOKEN) return respond(503, { error: "TELEGRAM_BOT_TOKEN secret is not configured on Worker", requestId });
+      const res = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getUpdates?limit=25`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) return respond(502, { error: data.description || "Telegram getUpdates failed", requestId });
+      const seen = new Map();
+      for (const u of (Array.isArray(data.result) ? data.result : []).slice().reverse()) {
+        const msg = u.message || u.edited_message;
+        const chat = msg && msg.chat;
+        if (!chat || chat.id == null) continue;
+        const id = String(chat.id);
+        if (seen.has(id)) continue;
+        seen.set(id, {
+          chatId: id,
+          firstName: String(chat.first_name || chat.title || "User").slice(0, 80),
+          username: String(chat.username || "").slice(0, 60),
+          lastText: String((msg && msg.text) || "").slice(0, 80),
+          date: msg && msg.date ? new Date(msg.date * 1000).toISOString() : null,
+        });
+      }
+      return respond(200, { chats: Array.from(seen.values()), requestId });
+    }
+
+    if (url.pathname === "/api/telegram/send" && request.method === "POST") {
+      if (!env.TELEGRAM_BOT_TOKEN) return respond(503, { error: "TELEGRAM_BOT_TOKEN secret is not configured on Worker", requestId });
+      let body;
+      try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
+      const level = String(body.level || "").toLowerCase();
+      let chatId = String(body.chatId || "").trim();
+      if (!chatId && level === "admin" && env.TELEGRAM_ADMIN_CHAT_ID) {
+        chatId = String(env.TELEGRAM_ADMIN_CHAT_ID).trim();
+      }
+      if (!/^-?\d{5,20}$/.test(chatId)) {
+        return respond(400, { error: "Valid numeric Telegram chatId required", requestId });
+      }
+      const dedupeKey = String(body.dedupeKey || "").trim();
+      if (dedupeKey && !body.bypassCooldown) {
+        const key = `${chatId}:${dedupeKey}`;
+        const prevTs = tgDedupeMap.get(key) || 0;
+        if (Date.now() - prevTs < TG_COOLDOWN_MS) {
+          return respond(200, { status: "skipped_cooldown", chatId, requestId });
+        }
+        tgDedupeMap.set(key, Date.now());
+        if (tgDedupeMap.size > 500) {
+          const cutoff = Date.now() - TG_COOLDOWN_MS;
+          for (const [k, ts] of tgDedupeMap.entries()) { if (ts < cutoff) tgDedupeMap.delete(k); }
+        }
+      }
+      const sev = String(body.severity || "Info").slice(0, 24);
+      const sevIcon = /crit/i.test(sev) ? "🚨" : (/high|urg/i.test(sev) ? "⚠️" : "🔔");
+      const title = String(body.title || "ThreatNexa Alert").slice(0, 140);
+      const msgText = String(body.message || "").slice(0, 1200);
+      const clientName = String(body.clientName || "").slice(0, 80);
+      const roleLabel = level ? level.toUpperCase() : "ALERT";
+      const lines = [
+        `${sevIcon} <b>${tgEsc(title)}</b>`,
+        `<b>Level:</b> ${tgEsc(roleLabel)} · <b>Severity:</b> ${tgEsc(sev)}`,
+      ];
+      if (clientName) lines.push(`<b>Client:</b> ${tgEsc(clientName)}`);
+      if (msgText) lines.push("", tgEsc(msgText));
+      lines.push("", `<i>ThreatNexa Security Alert · ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC</i>`);
+
+      const tgRes = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: chatId,
+          text: lines.join("\n"),
+          parse_mode: "HTML",
+          disable_web_page_preview: true,
+        }),
+      });
+      const tgData = await tgRes.json().catch(() => ({}));
+      if (!tgRes.ok || !tgData.ok) {
+        return respond(502, { error: tgData.description || "Telegram sendMessage failed", requestId });
+      }
+      return respond(200, { status: "sent", chatId, messageId: tgData.result && tgData.result.message_id, requestId });
     }
 
     return respond(404, { error: "Not found", requestId });
