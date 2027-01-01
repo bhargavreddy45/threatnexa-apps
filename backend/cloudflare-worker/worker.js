@@ -325,12 +325,16 @@ export default {
         const sRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'staff'").first();
         const chRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'caseChats'").first();
         const pcRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'privateChats'").first();
+        const apRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'approvals'").first();
+        const lvRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'leaves'").first();
         return respond(200, {
           clients: cRow ? JSON.parse(cRow.payload || "[]") : [],
           staff: sRow ? JSON.parse(sRow.payload || "[]") : [],
           caseChats: chRow ? JSON.parse(chRow.payload || "{}") : {},
           privateChats: pcRow ? JSON.parse(pcRow.payload || "{}") : {},
-          updated_at: [cRow?.updated_at, sRow?.updated_at, chRow?.updated_at, pcRow?.updated_at].filter(Boolean).sort().pop() || null,
+          approvals: apRow ? JSON.parse(apRow.payload || "[]") : [],
+          leaves: lvRow ? JSON.parse(lvRow.payload || "[]") : [],
+          updated_at: [cRow?.updated_at, sRow?.updated_at, chRow?.updated_at, pcRow?.updated_at, apRow?.updated_at, lvRow?.updated_at].filter(Boolean).sort().pop() || null,
           requestId,
         });
       }
@@ -341,7 +345,9 @@ export default {
         const hasStaff = Array.isArray(body.staff);
         const hasChats = body.caseChats && typeof body.caseChats === "object" && !Array.isArray(body.caseChats);
         const hasPrivateChats = body.privateChats && typeof body.privateChats === "object" && !Array.isArray(body.privateChats);
-        if (!hasClients && !hasStaff && !hasChats && !hasPrivateChats) return respond(400, { error: "clients, staff, caseChats, or privateChats required", requestId });
+        const hasApprovals = Array.isArray(body.approvals);
+        const hasLeaves = Array.isArray(body.leaves);
+        if (!hasClients && !hasStaff && !hasChats && !hasPrivateChats && !hasApprovals && !hasLeaves) return respond(400, { error: "state payload required", requestId });
         const now = new Date().toISOString();
         let count = 0;
         if (hasClients) {
@@ -375,6 +381,22 @@ export default {
           if (serialized.length > 900000) return respond(413, { error: "privateChats payload too large", requestId });
           await env.DB.prepare(
             `INSERT INTO app_state (id, payload, updated_at) VALUES ('privateChats', ?, ?)
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+          ).bind(serialized, now).run();
+        }
+        if (hasApprovals) {
+          const serialized = JSON.stringify(body.approvals);
+          if (serialized.length > 500000) return respond(413, { error: "approvals payload too large", requestId });
+          await env.DB.prepare(
+            `INSERT INTO app_state (id, payload, updated_at) VALUES ('approvals', ?, ?)
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+          ).bind(serialized, now).run();
+        }
+        if (hasLeaves) {
+          const serialized = JSON.stringify(body.leaves);
+          if (serialized.length > 500000) return respond(413, { error: "leaves payload too large", requestId });
+          await env.DB.prepare(
+            `INSERT INTO app_state (id, payload, updated_at) VALUES ('leaves', ?, ?)
              ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
           ).bind(serialized, now).run();
         }

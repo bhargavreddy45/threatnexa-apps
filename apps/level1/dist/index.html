@@ -3662,7 +3662,9 @@
         status: 'Pending'
       });
       const approver = levelKey === 'level2' ? 'Level 1 (Boss)' : 'Level 1 (Boss) or Level 2 (Team Lead)';
-      showToast(`Approval request sent to ${approver}!`, 'info');
+      if (typeof saveSharedState === 'function') saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
+      showToast(`Approval request sent to ${approver}!`, 'success');
       renderAll();
     };
 
@@ -3693,6 +3695,8 @@
       }
       const scope = actorLevel.includes('1') ? 'level1' : 'level2';
       addAudit(`${actorLevel} ${decision.toLowerCase()} account access for ${item.requester}.`, scope);
+      if (typeof saveSharedState === 'function') saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       showToast(`${actorLevel} ${decision.toLowerCase()} ${item.requester} — staff roster updated!`, decision === 'Approved' ? 'success' : 'warning');
       renderAll();
     };
@@ -4789,7 +4793,7 @@
         const isLocalActive = activeEmails.some(a => a.email === (m.email || '').toLowerCase());
         const shouldMirrorLocal = (activeEmails.length === 0) || (state.activeApp === 'level1') || (state.activeApp === 'level2' && m.roleLevel === 'level3' && (!m.activeApps || m.activeApps.length === 0));
         if (isLocalActive || shouldMirrorLocal) {
-          const filteredRunning = Array.from(runningLower.values()).slice(0, 24);
+          const filteredRunning = Array.from(runningLower.values()).filter(Boolean).sort((a, b) => a.localeCompare(b));
           if (JSON.stringify(m.activeApps) !== JSON.stringify(filteredRunning)) {
             m.activeApps = filteredRunning;
             changed = true;
@@ -7155,6 +7159,7 @@
       _chatReplyDraft = null;
       _chatPriority = 'normal';
       saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       renderCaseChatBox('side-chat-body', appKey);
       renderAll();
       showToast(isPrivate ? 'Private message sent!' : 'Message sent to channel!', 'success');
@@ -9942,7 +9947,7 @@
         pushed++;
       }
       if (typeof state !== 'undefined' && (Array.isArray(state.clients) && state.clients.length || Array.isArray(state.staff) && state.staff.length)) {
-        await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [], caseChats: state.caseChats || {}, privateChats: state.privateChats || {} }) });
+        await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [], caseChats: state.caseChats || {}, privateChats: state.privateChats || {}, approvals: state.approvals || [], leaves: state.leaves || [] }) });
         pushed++;
       }
       await window.tnMncSyncThisLaptop(true);
@@ -10333,8 +10338,25 @@
         if (!state.privateChats) state.privateChats = {};
         mergeChatMap(state.caseChats, rem.caseChats);
         mergeChatMap(state.privateChats, rem.privateChats);
+        if (Array.isArray(rem.approvals)) {
+          if (!Array.isArray(state.approvals)) state.approvals = [];
+          const seenAp = new Set(state.approvals.map(a => a && a.id).filter(Boolean));
+          rem.approvals.forEach(a => { if (a && a.id && !seenAp.has(a.id)) { state.approvals.push(a); seenAp.add(a.id); } });
+        }
+        if (Array.isArray(rem.leaves)) {
+          if (!Array.isArray(state.leaves)) state.leaves = [];
+          const seenLv = new Set(state.leaves.map(l => l && l.id).filter(Boolean));
+          rem.leaves.forEach(l => { if (l && l.id && !seenLv.has(l.id)) { state.leaves.push(l); seenLv.add(l.id); } });
+        }
         if (chatChanged && typeof sideChatOpen !== 'undefined' && sideChatOpen && typeof renderCaseChatBox === 'function') {
+          const inp = document.getElementById('chat-input-side-chat-body');
+          const draft = inp ? inp.value : '';
+          const hadFocus = !!(inp && document.activeElement === inp);
           renderCaseChatBox('side-chat-body', state.activeApp || 'admin');
+          if (draft || hadFocus) {
+            const inp2 = document.getElementById('chat-input-side-chat-body');
+            if (inp2) { inp2.value = draft; if (hadFocus) { inp2.focus(); inp2.setSelectionRange(draft.length, draft.length); } }
+          }
         }
         if (cArr.length || sArr.length || chatChanged) {
           if (typeof saveSharedState === 'function') saveSharedState(true);
