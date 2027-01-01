@@ -323,10 +323,14 @@ export default {
       if (request.method === "GET") {
         const cRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'clients'").first();
         const sRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'staff'").first();
+        const chRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'caseChats'").first();
+        const pcRow = await env.DB.prepare("SELECT payload, updated_at FROM app_state WHERE id = 'privateChats'").first();
         return respond(200, {
           clients: cRow ? JSON.parse(cRow.payload || "[]") : [],
           staff: sRow ? JSON.parse(sRow.payload || "[]") : [],
-          updated_at: (sRow && sRow.updated_at > (cRow?.updated_at || "")) ? sRow.updated_at : (cRow?.updated_at || sRow?.updated_at || null),
+          caseChats: chRow ? JSON.parse(chRow.payload || "{}") : {},
+          privateChats: pcRow ? JSON.parse(pcRow.payload || "{}") : {},
+          updated_at: [cRow?.updated_at, sRow?.updated_at, chRow?.updated_at, pcRow?.updated_at].filter(Boolean).sort().pop() || null,
           requestId,
         });
       }
@@ -335,7 +339,9 @@ export default {
         try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
         const hasClients = Array.isArray(body.clients);
         const hasStaff = Array.isArray(body.staff);
-        if (!hasClients && !hasStaff) return respond(400, { error: "clients or staff array required", requestId });
+        const hasChats = body.caseChats && typeof body.caseChats === "object" && !Array.isArray(body.caseChats);
+        const hasPrivateChats = body.privateChats && typeof body.privateChats === "object" && !Array.isArray(body.privateChats);
+        if (!hasClients && !hasStaff && !hasChats && !hasPrivateChats) return respond(400, { error: "clients, staff, caseChats, or privateChats required", requestId });
         const now = new Date().toISOString();
         let count = 0;
         if (hasClients) {
@@ -355,6 +361,22 @@ export default {
              ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
           ).bind(serialized, now).run();
           count += body.staff.length;
+        }
+        if (hasChats) {
+          const serialized = JSON.stringify(body.caseChats);
+          if (serialized.length > 900000) return respond(413, { error: "caseChats payload too large", requestId });
+          await env.DB.prepare(
+            `INSERT INTO app_state (id, payload, updated_at) VALUES ('caseChats', ?, ?)
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+          ).bind(serialized, now).run();
+        }
+        if (hasPrivateChats) {
+          const serialized = JSON.stringify(body.privateChats);
+          if (serialized.length > 900000) return respond(413, { error: "privateChats payload too large", requestId });
+          await env.DB.prepare(
+            `INSERT INTO app_state (id, payload, updated_at) VALUES ('privateChats', ?, ?)
+             ON CONFLICT(id) DO UPDATE SET payload=excluded.payload, updated_at=excluded.updated_at`
+          ).bind(serialized, now).run();
         }
         return respond(200, { status: "synced", count, clientsCount: hasClients ? body.clients.length : null, staffCount: hasStaff ? body.staff.length : null, updated_at: now, requestId });
       }

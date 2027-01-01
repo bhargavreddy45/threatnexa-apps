@@ -6061,7 +6061,8 @@
       }
       const staffMatch = state.staff.find(s => s.email.toLowerCase() === email.toLowerCase() && s.roleLevel === 'level2');
       if (!staffMatch) {
-        showToast('Team Lead account not found. Verify your email address or ask your Level 1 Boss to confirm your appointment.', 'danger');
+        const pe2 = window._tnLastCloudPullError;
+        showToast(pe2 ? ('Could not sync directory from Cloud (' + pe2 + ').') : 'Team Lead account not found. Verify your email address or ask your Level 1 Boss to confirm your appointment.', 'danger');
         return;
       }
       if (staffMatch.clientId) state.selectedClientId = staffMatch.clientId;
@@ -6111,7 +6112,8 @@
       }
       const staffMatch = state.staff.find(s => s.email.toLowerCase() === email.toLowerCase() && s.roleLevel === 'level3');
       if (!staffMatch) {
-        showToast('Employee account not found. Verify your email address or ask your Boss or Team Lead to confirm your appointment.', 'danger');
+        const pe3 = window._tnLastCloudPullError;
+        showToast(pe3 ? ('Could not sync directory from Cloud (' + pe3 + ').') : 'Employee account not found. Verify your email address or ask your Boss or Team Lead to confirm your appointment.', 'danger');
         return;
       }
       if (staffMatch.clientId) state.selectedClientId = staffMatch.clientId;
@@ -6393,7 +6395,7 @@
       renderAll();
     });
 
-    document.getElementById('form-l1-add-staff').addEventListener('submit', (e) => {
+    document.getElementById('form-l1-add-staff').addEventListener('submit', async (e) => {
       e.preventDefault();
       const client = state.clients.find(c => c.id === state.selectedClientId);
       if (!client) return;
@@ -6412,12 +6414,12 @@
       addAudit(`Level 1 Boss appointed ${name} (${roleLabel}) & generated credentials.`, 'level1');
       saveSharedState();
       scanEmailForPhishingAndSpam(email, roleLabel, client.name, true);
-      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
+      if (typeof window.tnMncPushClientsCloud === 'function') await window.tnMncPushClientsCloud();
       openEmailDispatchModal(name, email, roleLabel, tempPass, 'Level 1 Boss');
       renderAll();
     });
 
-    document.getElementById('form-l2-add-emp').addEventListener('submit', (e) => {
+    document.getElementById('form-l2-add-emp').addEventListener('submit', async (e) => {
       e.preventDefault();
       const client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
       const name = document.getElementById('l2-emp-name').value.trim();
@@ -6432,7 +6434,7 @@
       addAudit(`Level 2 Team Lead appointed ${name} (Level 3) in ${state.selectedDept}.`, 'level2');
       saveSharedState();
       scanEmailForPhishingAndSpam(email, 'Level 3 Employee', client.name, true);
-      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
+      if (typeof window.tnMncPushClientsCloud === 'function') await window.tnMncPushClientsCloud();
       openEmailDispatchModal(name, email, 'Level 3 Employee', tempPass, 'Level 2 Team Lead');
       renderAll();
     });
@@ -6627,6 +6629,7 @@
       state.chatRetentionDays = Number.isNaN(val) ? 30 : val;
       const removed = pruneExpiredChats();
       saveSharedState();
+      if (typeof window.tnMncPullClientsCloud === 'function') window.tnMncPullClientsCloud(true).then(() => renderCaseChatBox('side-chat-body', state.activeApp || 'admin'));
       renderCaseChatBox('side-chat-body', state.activeApp || 'admin');
       showToast(
         state.chatRetentionDays === 0
@@ -7231,11 +7234,11 @@
   </button>
 
   <div class="tn-rail-section">Security Ops</div>
-  <button type="button" class="tn-rail-btn" data-tn-view="incidents" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenIncidents()" title="Incident Cases &amp; SLA">
+  <button type="button" class="tn-rail-btn" data-tn-view="incidents" data-tn-mod="incidentSla" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenIncidents()" title="Incident Cases &amp; SLA">
     <svg viewBox="0 0 24 24"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
     <span class="tn-rail-label" style="display:flex;align-items:center;justify-content:space-between;flex:1;gap:6px;"><span>Incident Cases</span><span id="tn-inc-badge" style="display:none;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:rgba(239,68,68,0.2);color:#fca5a5;border:1px solid rgba(239,68,68,0.4);">0</span></span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="posture" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPosture()" title="Endpoint Posture">
+  <button type="button" class="tn-rail-btn" data-tn-view="posture" data-tn-mod="endpointPosture" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPosture()" title="Endpoint Posture">
     <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
     <span class="tn-rail-label">Endpoint Posture</span>
   </button>
@@ -7243,15 +7246,15 @@
     <svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
     <span class="tn-rail-label">Hardening Controls</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="ports" data-tn-roles="admin,level2" onclick="window.tnMncOpenPorts()" title="Network Port Exposure">
+  <button type="button" class="tn-rail-btn" data-tn-view="ports" data-tn-mod="portMonitor" data-tn-roles="admin,level2" onclick="window.tnMncOpenPorts()" title="Network Port Exposure">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
     <span class="tn-rail-label">Network Exposure</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="hash" data-tn-roles="admin,level2,level3" onclick="window.tnMncOpenHash()" title="SHA-256 File Verifier">
+  <button type="button" class="tn-rail-btn" data-tn-view="hash" data-tn-mod="hashIntegrity" data-tn-roles="admin,level2,level3" onclick="window.tnMncOpenHash()" title="SHA-256 File Verifier">
     <svg viewBox="0 0 24 24"><path d="M12 2 4 6v6c0 5 3.5 9.5 8 10 4.5-.5 8-5 8-10V6l-8-4z"/><path d="m9 12 2 2 4-4"/></svg>
     <span class="tn-rail-label">SHA-256 Verifier</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="playbooks" data-tn-roles="admin,level2" onclick="window.tnMncOpenPlaybooks()" title="MITRE ATT&amp;CK Playbooks">
+  <button type="button" class="tn-rail-btn" data-tn-view="playbooks" data-tn-mod="mitrePlaybooks" data-tn-roles="admin,level2" onclick="window.tnMncOpenPlaybooks()" title="MITRE ATT&amp;CK Playbooks">
     <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
     <span class="tn-rail-label">MITRE Playbooks</span>
   </button>
@@ -7259,31 +7262,31 @@
     <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 7L2 7"/></svg>
     <span class="tn-rail-label">Email Auth Guard</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="ioc" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenIoc()" title="Threat Intel &amp; IOC Lookup">
+  <button type="button" class="tn-rail-btn" data-tn-view="ioc" data-tn-mod="threatIntel" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenIoc()" title="Threat Intel &amp; IOC Lookup">
     <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>
     <span class="tn-rail-label">Threat Intel / IOC</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="startup" data-tn-roles="admin,level2" onclick="window.tnMncOpenStartup()" title="Startup Persistence &amp; Risk Audit">
+  <button type="button" class="tn-rail-btn" data-tn-view="startup" data-tn-mod="startupAudit" data-tn-roles="admin,level2" onclick="window.tnMncOpenStartup()" title="Startup Persistence &amp; Risk Audit">
     <svg viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg>
     <span class="tn-rail-label">Startup Audit</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="phish" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPhish()" title="Employee Phishing Link &amp; Email Checker">
+  <button type="button" class="tn-rail-btn" data-tn-view="phish" data-tn-mod="phishingChecker" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPhish()" title="Employee Phishing Link &amp; Email Checker">
     <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M12 8v4m0 4h.01"/></svg>
     <span class="tn-rail-label">Phishing Checker</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="pw" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPw()" title="Offline Password Hygiene &amp; Generator">
+  <button type="button" class="tn-rail-btn" data-tn-view="pw" data-tn-mod="passwordHygiene" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenPw()" title="Offline Password Hygiene &amp; Generator">
     <svg viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
     <span class="tn-rail-label">Password Hygiene</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="secret" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenSecret()" title="Offline Secret &amp; PII Leak Guard (DLP)">
+  <button type="button" class="tn-rail-btn" data-tn-view="secret" data-tn-mod="secretLeakGuard" data-tn-roles="admin,level1,level2,level3" onclick="window.tnMncOpenSecret()" title="Offline Secret &amp; PII Leak Guard (DLP)">
     <svg viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>
     <span class="tn-rail-label">Secret &amp; PII Guard</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="breach" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenBreach()" title="Dark Web &amp; Breach Exposure Pivot">
+  <button type="button" class="tn-rail-btn" data-tn-view="breach" data-tn-mod="breachPivot" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenBreach()" title="Dark Web &amp; Breach Exposure Pivot">
     <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/></svg>
     <span class="tn-rail-label">Breach Exposure</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="fleet" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenFleet()" title="Multi-Laptop Fleet Rollup (D1 Sync)">
+  <button type="button" class="tn-rail-btn" data-tn-view="fleet" data-tn-mod="fleetRollup" data-tn-roles="admin,level1,level2" onclick="window.tnMncOpenFleet()" title="Multi-Laptop Fleet Rollup (D1 Sync)">
     <svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M2 20h20M8 16v4m8-4v4"/></svg>
     <span class="tn-rail-label">Fleet Rollup</span>
   </button>
@@ -7297,23 +7300,23 @@
     <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
     <span class="tn-rail-label">Executive Report</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="safety" data-tn-roles="admin,level1" onclick="window.tnMncOpenSafety()" title="Plain-English Owner Security Summary">
+  <button type="button" class="tn-rail-btn" data-tn-view="safety" data-tn-mod="ownerSafetyCard" data-tn-roles="admin,level1" onclick="window.tnMncOpenSafety()" title="Plain-English Owner Security Summary">
     <svg viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
     <span class="tn-rail-label">Am I Safe? Card</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="domains" data-tn-roles="admin,level1" onclick="window.tnMncOpenDomains()" title="Domain, SSL &amp; DNS Expiry Tracker">
+  <button type="button" class="tn-rail-btn" data-tn-view="domains" data-tn-mod="domainSslTracker" data-tn-roles="admin,level1" onclick="window.tnMncOpenDomains()" title="Domain, SSL &amp; DNS Expiry Tracker">
     <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
     <span class="tn-rail-label">Domain &amp; SSL Tracker</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="digest" data-tn-roles="admin,level1" onclick="window.tnMncOpenDigest()" title="1-Click Weekly Security Digest Email">
+  <button type="button" class="tn-rail-btn" data-tn-view="digest" data-tn-mod="weeklyDigest" data-tn-roles="admin,level1" onclick="window.tnMncOpenDigest()" title="1-Click Weekly Security Digest Email">
     <svg viewBox="0 0 24 24"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
     <span class="tn-rail-label">Weekly Digest</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="billing" data-tn-roles="admin" onclick="window.tnMncOpenBilling()" title="Client Plan, Renewal &amp; INR Billing Card">
+  <button type="button" class="tn-rail-btn" data-tn-view="billing" data-tn-mod="clientBilling" data-tn-roles="admin" onclick="window.tnMncOpenBilling()" title="Client Plan, Renewal &amp; INR Billing Card">
     <svg viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
     <span class="tn-rail-label">Plan &amp; Billing</span>
   </button>
-  <button type="button" class="tn-rail-btn" data-tn-view="compliance" data-tn-roles="admin" onclick="window.tnMncOpenCompliance()" title="ISO 27001 / NIST Readiness">
+  <button type="button" class="tn-rail-btn" data-tn-view="compliance" data-tn-mod="isoCompliance" data-tn-roles="admin" onclick="window.tnMncOpenCompliance()" title="ISO 27001 / NIST Readiness">
     <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
     <span class="tn-rail-label">Compliance Checklist</span>
   </button>
@@ -9906,7 +9909,14 @@
     const res = await fetch(cfg.url + path, Object.assign({
       headers: { 'Authorization': 'Bearer ' + cfg.token, 'Content-Type': 'application/json' }
     }, opts || {}));
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const j = await res.json();
+        detail = j.error ? (j.error + (j.details ? ' — ' + String(j.details).slice(0, 120) : '')) : '';
+      } catch (_) {}
+      throw new Error('HTTP ' + res.status + (detail ? ': ' + detail : ''));
+    }
     return res.json();
   }
   window.tnMncSyncAll = async function() {
@@ -9932,7 +9942,7 @@
         pushed++;
       }
       if (typeof state !== 'undefined' && (Array.isArray(state.clients) && state.clients.length || Array.isArray(state.staff) && state.staff.length)) {
-        await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [] }) });
+        await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [], caseChats: state.caseChats || {}, privateChats: state.privateChats || {} }) });
         pushed++;
       }
       await window.tnMncSyncThisLaptop(true);
@@ -10211,6 +10221,68 @@
     throw new Error('Configure Cloud Sync (Worker URL + Token) to send emails automatically.');
   };
 
+
+  // --- Strict Client Service Gating (respects Admin "Services Client Wants") ---
+  window.tnMncIsServiceAllowed = function(modKey) {
+    if (!modKey) return true;
+    const role = (typeof currentUserRole === 'function') ? currentUserRole() : (state.activeApp || 'admin');
+    if (role === 'admin') return true;
+    if (typeof state === 'undefined' || !Array.isArray(state.clients) || !state.clients.length) return false;
+    const client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
+    if (!client || !client.modules) return false;
+    return !!client.modules[modKey];
+  };
+  window.tnMncApplyServiceGating = function() {
+    document.querySelectorAll('.tn-rail-btn[data-tn-mod]').forEach(btn => {
+      const modKey = btn.getAttribute('data-tn-mod');
+      const allowed = window.tnMncIsServiceAllowed(modKey);
+      if (!allowed) btn.style.display = 'none';
+      else if (btn.style.display === 'none') {
+        const roles = (btn.getAttribute('data-tn-roles') || '').split(',').map(s => s.trim()).filter(Boolean);
+        const role = (typeof currentUserRole === 'function') ? currentUserRole() : (state.activeApp || 'admin');
+        if (!roles.length || roles.includes(role)) btn.style.display = '';
+      }
+    });
+  };
+  // Wrap opener functions so disabled services cannot open even via shortcut / command palette
+  const _tnModOpenMap = {
+    tnMncOpenIncidents: 'incidentSla',
+    tnMncOpenPosture: 'endpointPosture',
+    tnMncOpenPorts: 'portMonitor',
+    tnMncOpenHash: 'hashIntegrity',
+    tnMncOpenPlaybooks: 'mitrePlaybooks',
+    tnMncOpenIoc: 'threatIntel',
+    tnMncOpenStartup: 'startupAudit',
+    tnMncOpenPhish: 'phishingChecker',
+    tnMncOpenPw: 'passwordHygiene',
+    tnMncOpenSecret: 'secretLeakGuard',
+    tnMncOpenBreach: 'breachPivot',
+    tnMncOpenFleet: 'fleetRollup',
+    tnMncOpenSafety: 'ownerSafetyCard',
+    tnMncOpenDomains: 'domainSslTracker',
+    tnMncOpenDigest: 'weeklyDigest',
+    tnMncOpenBilling: 'clientBilling',
+    tnMncOpenCompliance: 'isoCompliance'
+  };
+  setTimeout(() => {
+    Object.entries(_tnModOpenMap).forEach(([fnName, modKey]) => {
+      const orig = window[fnName];
+      if (typeof orig === 'function' && !orig._tnGated) {
+        const wrapped = function(...args) {
+          if (!window.tnMncIsServiceAllowed(modKey)) {
+            if (typeof showToast === 'function') showToast('This service is not enabled for your organization. Ask ThreatNexa Admin to activate it.', 'warning');
+            return;
+          }
+          return orig.apply(this, args);
+        };
+        wrapped._tnGated = true;
+        window[fnName] = wrapped;
+      }
+    });
+    window.tnMncApplyServiceGating();
+  }, 500);
+  setInterval(() => { if (typeof window.tnMncApplyServiceGating === 'function') window.tnMncApplyServiceGating(); }, 2000);
+
   // --- Cross-Laptop Client & Staff Directory Sync (/api/state) ---
   window.tnMncPushClientsCloud = async function() {
     try {
@@ -10244,7 +10316,27 @@
         const sArr = Array.isArray(rem.staff) ? rem.staff : [];
         if (cArr.length) state.clients = cArr;
         if (sArr.length) state.staff = sArr;
-        if (cArr.length || sArr.length) {
+        let chatChanged = false;
+        const mergeChatMap = (target, incoming) => {
+          if (!incoming || typeof incoming !== 'object') return;
+          Object.keys(incoming).forEach(k => {
+            const list = Array.isArray(incoming[k]) ? incoming[k] : [];
+            if (!Array.isArray(target[k])) target[k] = [];
+            const seen = new Set(target[k].map(m => m && m.id).filter(Boolean));
+            list.forEach(m => {
+              if (m && m.id && !seen.has(m.id)) { target[k].push(m); seen.add(m.id); chatChanged = true; }
+            });
+            target[k].sort((a, b) => (a.ts || 0) - (b.ts || 0));
+          });
+        };
+        if (!state.caseChats) state.caseChats = {};
+        if (!state.privateChats) state.privateChats = {};
+        mergeChatMap(state.caseChats, rem.caseChats);
+        mergeChatMap(state.privateChats, rem.privateChats);
+        if (chatChanged && typeof sideChatOpen !== 'undefined' && sideChatOpen && typeof renderCaseChatBox === 'function') {
+          renderCaseChatBox('side-chat-body', state.activeApp || 'admin');
+        }
+        if (cArr.length || sArr.length || chatChanged) {
           if (typeof saveSharedState === 'function') saveSharedState(true);
           else if (typeof persistState === 'function') persistState();
           if (!silent && typeof showToast === 'function') {
@@ -10260,6 +10352,12 @@
     }
     return 0;
   };
+  setInterval(() => {
+    const cfg = getSyncCfg();
+    if (cfg && cfg.url && cfg.token && typeof window.tnMncPullClientsCloud === 'function') {
+      window.tnMncPullClientsCloud(true);
+    }
+  }, 8000);
   // Auto-sync silently on boot; only show subtle setup link if truly disconnected AND no accounts exist locally
   document.addEventListener('DOMContentLoaded', () => {
     (async () => {
