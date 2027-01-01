@@ -3,8 +3,9 @@ title = "ThreatNexa Gitleaks Config"
 [extend]
 useDefault = true
 
-[[allowlists]]
+[allowlist]
 description = "Ignore legacy false-positive localStorage key name tn_quiz_results_v1"
+regexTarget = "line"
 regexes = [
   '''tn_quiz_results_v1''',
 ]
