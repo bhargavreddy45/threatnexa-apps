@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<script>window.THREATNEXA_LOCKED_APP = "level2";</script>
+  <script>window.THREATNEXA_LOCKED_APP = "level2";</script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ThreatNexa Enterprise — Admin Portal &amp; 3-Level Client Suite</title>
@@ -6673,43 +6673,59 @@
     };
 
 
+    function normChatEmail(v) {
+      return String(v || '').trim().toLowerCase();
+    }
+
     function getChatActor(appKey) {
       const a = state.auth[appKey] || {};
+      const email = normChatEmail(a.email);
       if (appKey === 'admin') {
-        return { id: 'admin', sender: 'ThreatNexa SOC Admin', role: 'ThreatNexa Admin', email: a.email || 'contact@threatnexa.in' };
+        return { id: 'admin', sender: 'ThreatNexa SOC Admin', role: 'ThreatNexa Admin', email: email || 'contact@threatnexa.in' };
       }
       if (appKey === 'level1') {
-        return { id: 'level1:' + ((a.email || 'boss').toLowerCase()), sender: a.name || 'Level 1 Boss', role: 'Level 1 Boss', email: a.email || '' };
+        const curClient = (state.clients || []).find(c => c.id === state.selectedClientId) || (state.clients || [])[0];
+        const bossIdEmail = email || normChatEmail(curClient && curClient.bossEmail) || 'boss';
+        return { id: 'level1:' + bossIdEmail, sender: a.name || 'Level 1 Boss', role: 'Level 1 Boss', email: bossIdEmail };
       }
       if (appKey === 'level2') {
-        return { id: 'level2:' + ((a.email || 'lead').toLowerCase()), sender: a.name || 'Level 2 Team Lead', role: 'Level 2 Lead', email: a.email || '' };
+        return { id: 'level2:' + (email || 'lead'), sender: a.name || 'Level 2 Team Lead', role: 'Level 2 Lead', email };
       }
-      return { id: 'level3:' + ((a.email || 'emp').toLowerCase()), sender: a.name || 'Level 3 Employee', role: 'Level 3 Employee', email: a.email || '' };
+      return { id: 'level3:' + (email || 'emp'), sender: a.name || 'Level 3 Employee', role: 'Level 3 Employee', email };
     }
 
     function getPrivatePairKey(clientId, idA, idB) {
-      return `${clientId}::${[String(idA || ''), String(idB || '')].sort().join('||')}`;
+      return `${String(clientId || '').trim()}::${[String(idA || '').trim().toLowerCase(), String(idB || '').trim().toLowerCase()].sort().join('||')}`;
     }
 
     function getAvailableChatContacts(appKey, client) {
       if (!client) return [];
       const list = [];
+      const seenIds = new Set();
+      const pushUnique = (item) => {
+        if (!item || !item.id || seenIds.has(item.id)) return;
+        seenIds.add(item.id);
+        list.push(item);
+      };
       if (appKey !== 'admin') {
-        list.push({ id: 'admin', label: 'ThreatNexa SOC Admin', role: 'SOC' });
+        pushUnique({ id: 'admin', label: 'ThreatNexa Admin', short: 'Admin', role: 'SOC' });
       }
-      const bossEmail = (client.bossEmail || '').toLowerCase();
+      const bossEmail = normChatEmail(client.bossEmail);
       if (appKey !== 'level1') {
-        list.push({ id: 'level1:' + (bossEmail || 'boss'), label: `${client.name} — Level 1 Boss`, role: 'L1 Boss' });
+        pushUnique({ id: 'level1:' + (bossEmail || 'boss'), label: `${client.name} — Boss`, short: 'L1 Boss', role: 'L1' });
       }
-      const myEmail = ((state.auth[appKey] && state.auth[appKey].email) || '').toLowerCase();
-      (state.staff || []).filter(s => s.clientId === client.id).forEach(s => {
-        const sEmail = (s.email || '').toLowerCase();
-        if (sEmail && sEmail === myEmail) return;
-        const prefix = s.roleLevel === 'level2' ? 'level2' : 'level3';
-        list.push({
+      const myEmail = normChatEmail(state.auth[appKey] && state.auth[appKey].email);
+      (state.staff || []).filter(s => String(s.clientId || '').trim() === String(client.id || '').trim()).forEach(s => {
+        const sEmail = normChatEmail(s.email);
+        if (!sEmail || sEmail === myEmail) return;
+        const isL2 = s.roleLevel === 'level2';
+        const prefix = isL2 ? 'level2' : 'level3';
+        const displayName = String(s.name || s.email || '').trim();
+        pushUnique({
           id: `${prefix}:${sEmail}`,
-          label: `${s.name || s.email} (${s.roleLevel === 'level2' ? 'L2 Lead' : 'L3 Emp'})`,
-          role: s.roleLevel === 'level2' ? 'L2 Lead' : 'L3 Emp'
+          label: `${displayName} (${isL2 ? 'L2 Lead' : 'L3 Emp'})`,
+          short: displayName.split(' ')[0] || displayName,
+          role: isL2 ? 'L2' : 'L3'
         });
       });
       return list;
@@ -6722,6 +6738,16 @@
       renderAll();
     };
 
+    let _chatSyncState = 'idle'; // 'idle' | 'syncing' | 'ok' | 'error'
+    window.refreshChatNow = async function(appKey) {
+      _chatSyncState = 'syncing';
+      renderCaseChatBox('side-chat-body', appKey || state.activeApp || 'admin');
+      if (typeof window.tnMncPullClientsCloud === 'function') {
+        await window.tnMncPullClientsCloud(true);
+      }
+      _chatSyncState = window._tnLastCloudPullError ? 'error' : 'ok';
+      if (sideChatOpen) renderCaseChatBox('side-chat-body', appKey || state.activeApp || 'admin');
+    };
     window.openSideChatDrawer = function() {
       sideChatOpen = true;
       const dr = document.getElementById('side-chat-drawer');
@@ -6730,6 +6756,22 @@
       if (bd) bd.classList.remove('hidden');
       renderCaseChatBox('side-chat-body', state.activeApp || 'admin');
       if (window.lucide && typeof window.lucide.createIcons === 'function') window.lucide.createIcons();
+      if (typeof window.tnMncPullClientsCloud === 'function') {
+        _chatSyncState = 'syncing';
+        window.tnMncPullClientsCloud(true).then(() => {
+          _chatSyncState = window._tnLastCloudPullError ? 'error' : 'ok';
+          if (sideChatOpen) {
+            const inp = document.getElementById('chat-input-side-chat-body');
+            const draft = inp ? inp.value : '';
+            const hadFocus = !!(inp && document.activeElement === inp);
+            renderCaseChatBox('side-chat-body', state.activeApp || 'admin');
+            if (draft || hadFocus) {
+              const inp2 = document.getElementById('chat-input-side-chat-body');
+              if (inp2) { inp2.value = draft; if (hadFocus) { inp2.focus(); inp2.setSelectionRange(draft.length, draft.length); } }
+            }
+          }
+        });
+      }
     };
 
     window.closeSideChatDrawer = function() {
@@ -6819,6 +6861,7 @@
       else found.reactions[label].push(actor.sender);
       if (found.reactions[label].length === 0) delete found.reactions[label];
       saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       renderCaseChatBox(containerId, appKey);
     };
     window.deleteChatMessage = function(msgId, containerId, appKey) {
@@ -6904,20 +6947,28 @@
       };
 
       const groupCount = (state.caseChats[client.id] || []).length;
+      const roleDotCls = (r) => r === 'SOC' ? 'bg-indigo-400' : (r === 'L1' ? 'bg-cyan-400' : (r === 'L2' ? 'bg-amber-400' : 'bg-emerald-400'));
+      const roleTagCls = (r) => r === 'SOC' ? 'text-indigo-300 bg-indigo-500/15' : (r === 'L1' ? 'text-cyan-300 bg-cyan-500/15' : (r === 'L2' ? 'text-amber-300 bg-amber-500/15' : 'text-emerald-300 bg-emerald-500/15'));
       const channelPills = `
-        <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-          <button type="button" onclick="setChatChannel('${appKey}', 'group')" class="px-2.5 py-1 rounded-full text-[10px] font-semibold border whitespace-nowrap transition flex items-center gap-1.5 ${channel === 'group' ? 'bg-cyan-500/20 border-cyan-400/60 text-cyan-200' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'}">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span># Shared ${groupCount ? `<span class="opacity-80">(${groupCount})</span>` : ''}
+        <div class="space-y-1.5">
+          <button type="button" onclick="setChatChannel('${appKey}', 'group')" class="w-full px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border transition flex items-center justify-between ${channel === 'group' ? 'bg-cyan-500/15 border-cyan-400/60 text-cyan-100' : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'}">
+            <span class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-emerald-400"></span># Team Room <span class="text-[10px] font-normal text-slate-400">(All Levels)</span></span>
+            ${groupCount ? `<span class="px-1.5 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-[9px] font-mono text-cyan-300">${groupCount}</span>` : `<span class="text-[9px] text-slate-500">0</span>`}
           </button>
-          ${contacts.slice(0, 6).map(c => {
-            const pk = getPrivatePairKey(client.id, actor.id, c.id);
-            const pCnt = (state.privateChats[pk] || []).length;
-            const active = channel === c.id;
-            const shortName = String(c.label || c.id).split('(')[0].trim();
-            return `<button type="button" onclick="setChatChannel('${appKey}', '${escapeHtml(c.id)}')" class="px-2.5 py-1 rounded-full text-[10px] font-semibold border whitespace-nowrap transition flex items-center gap-1.5 ${active ? 'bg-indigo-500/25 border-indigo-400/60 text-indigo-100' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'}">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>${escapeHtml(shortName)}${pCnt ? ` <span class="opacity-80">(${pCnt})</span>` : ''}
-            </button>`;
-          }).join('')}
+          ${contacts.length ? `
+          <div class="flex flex-wrap gap-1.5 max-h-20 overflow-y-auto pr-0.5">
+            ${contacts.map(c => {
+              const pk = getPrivatePairKey(client.id, actor.id, c.id);
+              const pCnt = (state.privateChats[pk] || []).length;
+              const active = channel === c.id;
+              return `<button type="button" onclick="setChatChannel('${appKey}', '${escapeHtml(c.id)}')" title="${escapeHtml(c.label)}" class="px-2 py-1 rounded-lg text-[10px] font-semibold border transition flex items-center gap-1.5 ${active ? 'bg-indigo-500/20 border-indigo-400/70 text-white' : 'bg-slate-950 border-slate-800 text-slate-300 hover:border-slate-700 hover:text-white'}">
+                <span class="w-1.5 h-1.5 rounded-full ${roleDotCls(c.role)}"></span>
+                <span>${escapeHtml(c.short || c.label)}</span>
+                <span class="px-1 py-0.2 rounded text-[8px] font-bold uppercase ${roleTagCls(c.role)}">${escapeHtml(c.role)}</span>
+                ${pCnt ? `<span class="px-1 rounded-full bg-slate-900 text-[9px] font-mono text-indigo-200">${pCnt}</span>` : ''}
+              </button>`;
+            }).join('')}
+          </div>` : ''}
         </div>`;
 
       const todayLabel = new Date().toLocaleDateString(undefined, { day: '2-digit', month: 'short' });
@@ -7045,9 +7096,15 @@
                   <p class="text-[10px] text-slate-400 truncate">${isPrivate ? 'Direct 1-to-1 • End-to-end role-scoped' : `${escapeHtml(client.name)} SOC Channel • ${allMsgs.length} msg${allMsgs.length === 1 ? '' : 's'}`}</p>
                 </div>
               </div>
-              <button type="button" onclick="toggleChatSettings('${containerId}', '${appKey}')" title="Chat History Retention" class="px-2 py-1 rounded-lg border ${_chatSettingsOpen ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'} text-[10px] font-semibold shrink-0">
-                Retention: ${state.chatRetentionDays === 0 ? '∞' : state.chatRetentionDays + 'd'}
-              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="refreshChatNow('${appKey}')" title="Sync latest messages now" class="px-2 py-1 rounded-lg border text-[10px] font-semibold transition flex items-center gap-1 ${_chatSyncState === 'error' ? 'bg-rose-500/15 border-rose-500/40 text-rose-300' : (_chatSyncState === 'syncing' ? 'bg-amber-500/15 border-amber-500/40 text-amber-200' : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/20')}">
+                  <span class="w-1.5 h-1.5 rounded-full ${_chatSyncState === 'error' ? 'bg-rose-400' : (_chatSyncState === 'syncing' ? 'bg-amber-400 animate-pulse' : 'bg-emerald-400')}"></span>
+                  ${_chatSyncState === 'error' ? 'Retry' : (_chatSyncState === 'syncing' ? 'Syncing' : 'Sync')}
+                </button>
+                <button type="button" onclick="toggleChatSettings('${containerId}', '${appKey}')" title="Chat History Retention" class="px-2 py-1 rounded-lg border ${_chatSettingsOpen ? 'bg-indigo-600/20 border-indigo-500/40 text-indigo-300' : 'bg-slate-800 border-slate-700 text-slate-300 hover:text-white'} text-[10px] font-semibold">
+                  ${state.chatRetentionDays === 0 ? '∞' : state.chatRetentionDays + 'd'}
+                </button>
+              </div>
             </div>
             ${appKey === 'admin' ? `
               <select onchange="state.selectedClientId = this.value; renderAll(); renderCaseChatBox('side-chat-body', 'admin');" class="w-full bg-slate-950 border border-slate-800 focus:border-indigo-500 text-white rounded-lg px-2.5 py-1.5 text-[11px] font-medium outline-none">
@@ -7170,10 +7227,19 @@
       if (_chatFilter === 'urgent' && msgObj.priority === 'normal') _chatFilter = 'all';
       _chatSearchQuery = '';
       saveSharedState();
-      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       renderCaseChatBox('side-chat-body', appKey);
       renderAll();
-      showToast(isPrivate ? 'Private message sent!' : 'Message sent to channel!', 'success');
+      if (typeof window.tnMncPushClientsCloud === 'function') {
+        _chatSyncState = 'syncing';
+        window.tnMncPushClientsCloud().then((ok) => {
+          _chatSyncState = ok === false ? 'error' : 'ok';
+          if (sideChatOpen) renderCaseChatBox('side-chat-body', appKey);
+          if (ok === false && window._tnLastCloudPushError) {
+            showToast('Saved locally, cloud sync failed: ' + window._tnLastCloudPushError, 'warning');
+          }
+        });
+      }
+      showToast(isPrivate ? 'Direct message sent!' : 'Message sent to Team Room!', 'success');
     };
 
     // =========================================================================
@@ -10300,12 +10366,38 @@
   setInterval(() => { if (typeof window.tnMncApplyServiceGating === 'function') window.tnMncApplyServiceGating(); }, 2000);
 
   // --- Cross-Laptop Client & Staff Directory Sync (/api/state) ---
+  window._tnLastCloudPushError = '';
   window.tnMncPushClientsCloud = async function() {
+    window._tnLastCloudPushError = '';
     try {
-      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg() : getSyncCfg();
-      if (!cfg || !cfg.url || !cfg.token || typeof state === 'undefined') return;
-      await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [] }) });
-    } catch (_) {}
+      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg(false) : getSyncCfg();
+      if (!cfg || !cfg.url || !cfg.token || typeof state === 'undefined') {
+        window._tnLastCloudPushError = 'NO_CONFIG';
+        return false;
+      }
+      const payload = JSON.stringify({
+        clients: state.clients || [],
+        staff: state.staff || [],
+        caseChats: state.caseChats || {},
+        privateChats: state.privateChats || {},
+        approvals: state.approvals || [],
+        leaves: state.leaves || []
+      });
+      try {
+        await d1Fetch('/api/state', { method: 'POST', body: payload });
+      } catch (firstErr) {
+        if (String(firstErr && firstErr.message || '').includes('401') && typeof window.tnMncBootstrapCloudCfg === 'function') {
+          await window.tnMncBootstrapCloudCfg(true);
+          await d1Fetch('/api/state', { method: 'POST', body: payload });
+        } else {
+          throw firstErr;
+        }
+      }
+      return true;
+    } catch (e) {
+      window._tnLastCloudPushError = String((e && e.message) || 'NETWORK_ERROR');
+      return false;
+    }
   };
   window._tnLastCloudPullError = '';
   window.tnMncPullClientsCloud = async function(silent) {
@@ -10349,15 +10441,25 @@
         if (!state.privateChats) state.privateChats = {};
         mergeChatMap(state.caseChats, rem.caseChats);
         mergeChatMap(state.privateChats, rem.privateChats);
+        let extraChanged = false;
         if (Array.isArray(rem.approvals)) {
           if (!Array.isArray(state.approvals)) state.approvals = [];
           const seenAp = new Set(state.approvals.map(a => a && a.id).filter(Boolean));
-          rem.approvals.forEach(a => { if (a && a.id && !seenAp.has(a.id)) { state.approvals.push(a); seenAp.add(a.id); } });
+          rem.approvals.forEach(a => { if (a && a.id && !seenAp.has(a.id)) { state.approvals.push(a); seenAp.add(a.id); extraChanged = true; } });
         }
         if (Array.isArray(rem.leaves)) {
           if (!Array.isArray(state.leaves)) state.leaves = [];
           const seenLv = new Set(state.leaves.map(l => l && l.id).filter(Boolean));
-          rem.leaves.forEach(l => { if (l && l.id && !seenLv.has(l.id)) { state.leaves.push(l); seenLv.add(l.id); } });
+          rem.leaves.forEach(l => { if (l && l.id && !seenLv.has(l.id)) { state.leaves.push(l); seenLv.add(l.id); extraChanged = true; } });
+        }
+        if (chatChanged) {
+          const curCl = (state.clients || []).find(c => c.id === state.selectedClientId) || (state.clients || [])[0];
+          const badgeEl = document.getElementById('side-chat-badge');
+          if (badgeEl && curCl) {
+            const cnt = (state.caseChats[curCl.id] || []).length;
+            badgeEl.textContent = cnt;
+            badgeEl.classList.toggle('hidden', cnt === 0);
+          }
         }
         if (chatChanged && typeof sideChatOpen !== 'undefined' && sideChatOpen && typeof renderCaseChatBox === 'function') {
           const inp = document.getElementById('chat-input-side-chat-body');
@@ -10369,7 +10471,8 @@
             if (inp2) { inp2.value = draft; if (hadFocus) { inp2.focus(); inp2.setSelectionRange(draft.length, draft.length); } }
           }
         }
-        if (cArr.length || sArr.length || chatChanged) {
+        if (extraChanged && typeof renderAll === 'function') renderAll();
+        if (cArr.length || sArr.length || chatChanged || extraChanged) {
           if (typeof saveSharedState === 'function') saveSharedState(true);
           else if (typeof persistState === 'function') persistState();
           if (!silent && typeof showToast === 'function') {
@@ -10385,12 +10488,16 @@
     }
     return 0;
   };
+  let _tnPollTick = 0;
   setInterval(() => {
+    _tnPollTick++;
+    const isChatOpen = (typeof sideChatOpen !== 'undefined' && sideChatOpen);
+    if (!isChatOpen && (_tnPollTick % 2 !== 0)) return;
     const cfg = getSyncCfg();
     if (cfg && cfg.url && cfg.token && typeof window.tnMncPullClientsCloud === 'function') {
       window.tnMncPullClientsCloud(true);
     }
-  }, 8000);
+  }, 4000);
   // Auto-sync silently on boot; only show subtle setup link if truly disconnected AND no accounts exist locally
   document.addEventListener('DOMContentLoaded', () => {
     (async () => {

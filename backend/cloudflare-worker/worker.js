@@ -368,8 +368,34 @@ export default {
           ).bind(serialized, now).run();
           count += body.staff.length;
         }
+        const mergeListById = (existingArr, incomingArr, sortByTs) => {
+          const map = new Map();
+          for (const item of (Array.isArray(existingArr) ? existingArr : [])) {
+            if (item && item.id) map.set(String(item.id), item);
+          }
+          for (const item of (Array.isArray(incomingArr) ? incomingArr : [])) {
+            if (item && item.id) {
+              const id = String(item.id);
+              const prev = map.get(id);
+              map.set(id, prev ? { ...prev, ...item } : item);
+            }
+          }
+          const out = Array.from(map.values());
+          if (sortByTs) out.sort((a, b) => (Number(a.ts) || 0) - (Number(b.ts) || 0));
+          return out;
+        };
+        const mergeChatMaps = (existingMap, incomingMap) => {
+          const out = { ...(existingMap && typeof existingMap === "object" && !Array.isArray(existingMap) ? existingMap : {}) };
+          for (const [k, list] of Object.entries(incomingMap || {})) {
+            if (!Array.isArray(list)) continue;
+            out[k] = mergeListById(out[k], list, true);
+          }
+          return out;
+        };
         if (hasChats) {
-          const serialized = JSON.stringify(body.caseChats);
+          const prevRow = await env.DB.prepare("SELECT payload FROM app_state WHERE id = 'caseChats'").first();
+          const merged = mergeChatMaps(prevRow ? JSON.parse(prevRow.payload || "{}") : {}, body.caseChats);
+          const serialized = JSON.stringify(merged);
           if (serialized.length > 900000) return respond(413, { error: "caseChats payload too large", requestId });
           await env.DB.prepare(
             `INSERT INTO app_state (id, payload, updated_at) VALUES ('caseChats', ?, ?)
@@ -377,7 +403,9 @@ export default {
           ).bind(serialized, now).run();
         }
         if (hasPrivateChats) {
-          const serialized = JSON.stringify(body.privateChats);
+          const prevRow = await env.DB.prepare("SELECT payload FROM app_state WHERE id = 'privateChats'").first();
+          const merged = mergeChatMaps(prevRow ? JSON.parse(prevRow.payload || "{}") : {}, body.privateChats);
+          const serialized = JSON.stringify(merged);
           if (serialized.length > 900000) return respond(413, { error: "privateChats payload too large", requestId });
           await env.DB.prepare(
             `INSERT INTO app_state (id, payload, updated_at) VALUES ('privateChats', ?, ?)
@@ -385,7 +413,9 @@ export default {
           ).bind(serialized, now).run();
         }
         if (hasApprovals) {
-          const serialized = JSON.stringify(body.approvals);
+          const prevRow = await env.DB.prepare("SELECT payload FROM app_state WHERE id = 'approvals'").first();
+          const merged = mergeListById(prevRow ? JSON.parse(prevRow.payload || "[]") : [], body.approvals, false);
+          const serialized = JSON.stringify(merged);
           if (serialized.length > 500000) return respond(413, { error: "approvals payload too large", requestId });
           await env.DB.prepare(
             `INSERT INTO app_state (id, payload, updated_at) VALUES ('approvals', ?, ?)
@@ -393,7 +423,9 @@ export default {
           ).bind(serialized, now).run();
         }
         if (hasLeaves) {
-          const serialized = JSON.stringify(body.leaves);
+          const prevRow = await env.DB.prepare("SELECT payload FROM app_state WHERE id = 'leaves'").first();
+          const merged = mergeListById(prevRow ? JSON.parse(prevRow.payload || "[]") : [], body.leaves, false);
+          const serialized = JSON.stringify(merged);
           if (serialized.length > 500000) return respond(413, { error: "leaves payload too large", requestId });
           await env.DB.prepare(
             `INSERT INTO app_state (id, payload, updated_at) VALUES ('leaves', ?, ?)
