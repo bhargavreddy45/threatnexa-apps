@@ -6007,7 +6007,8 @@
         client = state.clients.find(c => c.id === state.selectedClientId) || state.clients[0];
       }
       if (!client) {
-        showToast('Executive email not found. Verify your email address or ask ThreatNexa Admin to resend your login.', 'danger');
+        const pe = window._tnLastCloudPullError;
+        showToast(pe === 'NO_CONFIG' ? 'Cloud sync is not configured in this build. Rebuild with THREATNEXA_API_URL & THREATNEXA_CLIENT_TOKEN.' : (pe ? 'Could not sync directory from Cloud (' + pe + '). Check internet or rebuild with matching token.' : 'Executive email not found. Verify your email address or ask ThreatNexa Admin to resend your login.'), 'danger');
         return;
       }
       state.selectedClientId = client.id;
@@ -9871,10 +9872,8 @@
     try { return JSON.parse(localStorage.getItem(TN_SYNC_STORE) || '{}'); } catch (_) { return {}; }
   }
   let _tnCloudBootPromise = null;
-  window.tnMncBootstrapCloudCfg = async function() {
-    const existing = getSyncCfg();
-    if (existing && existing.url && existing.token) return existing;
-    if (_tnCloudBootPromise) return _tnCloudBootPromise;
+  window.tnMncBootstrapCloudCfg = async function(forceRefresh) {
+    if (!forceRefresh && _tnCloudBootPromise) return _tnCloudBootPromise;
     _tnCloudBootPromise = (async () => {
       try {
         if (window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function') {
@@ -10220,11 +10219,26 @@
       await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [] }) });
     } catch (_) {}
   };
+  window._tnLastCloudPullError = '';
   window.tnMncPullClientsCloud = async function(silent) {
+    window._tnLastCloudPullError = '';
     try {
-      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg() : getSyncCfg();
-      if (!cfg || !cfg.url || !cfg.token) return 0;
-      const rem = await d1Fetch('/api/state');
+      const cfg = (typeof window.tnMncBootstrapCloudCfg === 'function') ? await window.tnMncBootstrapCloudCfg(false) : getSyncCfg();
+      if (!cfg || !cfg.url || !cfg.token) {
+        window._tnLastCloudPullError = 'NO_CONFIG';
+        return 0;
+      }
+      let rem = null;
+      try {
+        rem = await d1Fetch('/api/state');
+      } catch (firstErr) {
+        if (String(firstErr && firstErr.message || '').includes('401') && typeof window.tnMncBootstrapCloudCfg === 'function') {
+          await window.tnMncBootstrapCloudCfg(true);
+          rem = await d1Fetch('/api/state');
+        } else {
+          throw firstErr;
+        }
+      }
       if (rem && typeof state !== 'undefined') {
         const cArr = Array.isArray(rem.clients) ? rem.clients : [];
         const sArr = Array.isArray(rem.staff) ? rem.staff : [];
@@ -10241,7 +10255,8 @@
       }
       if (!silent && typeof showToast === 'function') showToast('No clients found in Cloud yet. Click Sync All Now in Admin first.', 'info');
     } catch (e) {
-      if (!silent && typeof showToast === 'function') showToast('Cloud sync failed. Check Worker URL & token.', 'danger');
+      window._tnLastCloudPullError = String((e && e.message) || 'NETWORK_ERROR');
+      if (!silent && typeof showToast === 'function') showToast('Cloud sync failed: ' + window._tnLastCloudPullError, 'danger');
     }
     return 0;
   };
