@@ -170,7 +170,7 @@ export default {
       const isExcludedAdminHost = (h, u) => {
         const hn = String(h || "").trim().toUpperCase();
         const un = String(u || "").trim().toLowerCase();
-        return un === "admin" || hn === "DESKTOP-T0DMLK9";
+        return un === "admin" || un === "reddy" || hn === "DESKTOP-T0DMLK9" || hn === "MAIN-PC-01";
       };
       if (request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT * FROM endpoints ORDER BY score ASC, last_seen DESC LIMIT 200").all();

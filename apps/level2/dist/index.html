@@ -2623,6 +2623,7 @@
         if (data.deptUsbLocked) state.deptUsbLocked = data.deptUsbLocked;
         if (data.caseChats) state.caseChats = data.caseChats;
         if (data.privateChats) state.privateChats = data.privateChats;
+        if (typeof window.purgeAdminTelemetry === 'function') window.purgeAdminTelemetry();
         lastSharedJson = raw;
         return true;
       } catch (e) {
@@ -3968,7 +3969,35 @@
       renderAll();
     };
 
+    function isAdminOrPlaceholderDevice(d) {
+      if (!d) return true;
+      const nm = String(d.name || d.hostname || '').trim().toUpperCase();
+      const ow = String(d.owner || d.username || '').trim().toLowerCase();
+      return nm === 'DESKTOP-T0DMLK9' || nm === 'MAIN-PC-01' || ow === 'reddy' || ow === 'admin' || ow === 'admin user';
+    }
+    function isAdminOrPlaceholderAlert(a) {
+      if (!a) return true;
+      const dn = String(a.deviceName || '').trim().toUpperCase();
+      const wh = String(a.whatsHappening || '').toUpperCase();
+      return dn === 'DESKTOP-T0DMLK9' || dn === 'MAIN-PC-01' || wh.includes('DESKTOP-T0DMLK9');
+    }
+    window.purgeAdminTelemetry = function() {
+      let changed = false;
+      if (Array.isArray(state.devices)) {
+        const before = state.devices.length;
+        state.devices = state.devices.filter(d => !isAdminOrPlaceholderDevice(d));
+        if (state.devices.length !== before) changed = true;
+      }
+      if (Array.isArray(state.alerts)) {
+        const before = state.alerts.length;
+        state.alerts = state.alerts.filter(a => !isAdminOrPlaceholderAlert(a));
+        if (state.alerts.length !== before) changed = true;
+      }
+      return changed;
+    };
+
     function renderLiveFeedTab() {
+      if (typeof window.purgeAdminTelemetry === 'function') window.purgeAdminTelemetry();
       runInitialEmailScansIfNeeded();
       const track = document.getElementById('livefeed-alerts-track');
       if (track) {
@@ -4004,7 +4033,7 @@
               </div>
             </div>
           `;
-        }).join('') || '<p class="text-xs text-slate-400">No alerts recorded yet.</p>';
+        }).join('') || '<div class="w-full bg-slate-950 border border-slate-800 rounded-xl p-5 text-center"><p class="text-xs font-semibold text-slate-200">No client alerts recorded yet</p><p class="text-[11px] text-slate-400 mt-1">Admin laptop alerts are excluded. Alerts from connected client laptops and email scans will appear here.</p></div>';
       }
 
       const lapGrid = document.getElementById('livefeed-laptops-grid');
@@ -4039,7 +4068,7 @@
               ${hasIssues || d.status !== 'Healthy' ? `<button onclick="hardenLaptopFromFeed('${d.id}')" type="button" class="w-full py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold">Harden Laptop Now</button>` : ''}
             </div>
           `;
-        }).join('');
+        }).join('') || '<div class="col-span-full bg-slate-950 border border-slate-800 rounded-xl p-6 text-center"><p class="text-sm font-semibold text-slate-200">No client laptops synced yet</p><p class="text-xs text-slate-400 mt-1">Admin laptop (DESKTOP-T0DMLK9 / reddy) is excluded. Open <strong>Level 1 / Level 2 / Level 3</strong> on a client laptop to stream live endpoint telemetry here.</p></div>';
       }
 
       const scanBox = document.getElementById('livefeed-email-scans');
@@ -6322,7 +6351,7 @@
         modules: { monitoring: true, vulnScan: plan !== 'Starter Monitor', phishingGuard: plan === 'Enterprise Shield', usbControl: false, ransomShield: plan !== 'Starter Monitor', firewallHardening: false },
         generalInfo: { itEmail: bossEmail, phone: 'Not set', address: 'Not set', notes: 'Client-only internal notes.' }
       });
-      state.devices.push({ id: 'd' + Date.now(), clientId: newId, name: 'MAIN-PC-01', owner: 'Admin User', dept: 'General', status: 'Healthy', issues: [] });
+      // Client endpoints appear automatically when Level 1/2/3 connects from a client laptop.
       document.getElementById('new-client-name').value = '';
       document.getElementById('new-client-email').value = '';
       document.getElementById('form-add-client').classList.add('hidden');
@@ -10399,7 +10428,7 @@
   function isExcludedAdminRow(r) {
     const hn = String((r && r.hostname) || '').trim().toUpperCase();
     const un = String((r && r.username) || '').trim().toLowerCase();
-    return un === 'admin' || hn === 'DESKTOP-T0DMLK9';
+    return un === 'admin' || un === 'reddy' || hn === 'DESKTOP-T0DMLK9' || hn === 'MAIN-PC-01';
   }
   window.tnMncOpenFleet = function() {
     window.tnMncCloseAll(); setActiveRail('fleet');
@@ -10835,7 +10864,55 @@
           }
         }
         if (extraChanged && typeof renderAll === 'function') renderAll();
-        if (cArr.length || sArr.length || chatChanged || extraChanged) {
+        let epChanged = false;
+        try {
+          const epRes = await d1Fetch('/api/endpoints');
+          const epList = (epRes && Array.isArray(epRes.endpoints)) ? epRes.endpoints : [];
+          if (!Array.isArray(state.devices)) state.devices = [];
+          const purged = (typeof window.purgeAdminTelemetry === 'function') ? window.purgeAdminTelemetry() : false;
+          if (purged) epChanged = true;
+          const fallbackClient = (state.clients || [])[0];
+          epList.forEach(ep => {
+            const hn = String((ep && ep.hostname) || '').trim();
+            const un = String((ep && ep.username) || '').trim();
+            if (!hn || hn.toUpperCase() === 'DESKTOP-T0DMLK9' || hn.toUpperCase() === 'MAIN-PC-01' || un.toLowerCase() === 'reddy' || un.toLowerCase() === 'admin') return;
+            const issues = [];
+            if (!ep.firewall_profiles) issues.push('Windows Firewall disabled');
+            if (!ep.defender_active) issues.push('Defender / AV inactive');
+            if (!ep.bitlocker) issues.push('BitLocker encryption disabled');
+            const id = 'ep-' + hn.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            const existing = state.devices.find(d => String(d.name || '').toUpperCase() === hn.toUpperCase() || d.id === id);
+            const matchedStaff = (state.staff || []).find(s => String(s.email || '').toLowerCase().includes(un.toLowerCase()) || String(s.name || '').toLowerCase() === un.toLowerCase());
+            const mappedClientId = (matchedStaff && matchedStaff.clientId) || (existing && existing.clientId) || (fallbackClient && fallbackClient.id) || '';
+            const status = issues.length ? 'Needs Attention' : 'Healthy';
+            const rec = {
+              id,
+              clientId: mappedClientId,
+              name: hn,
+              owner: un || 'Client User',
+              dept: (matchedStaff && matchedStaff.dept) || (existing && existing.dept) || 'Client Endpoint',
+              os: ep.os || 'Windows',
+              firewall: Boolean(ep.firewall_profiles),
+              edr: Boolean(ep.defender_active),
+              bitlocker: Boolean(ep.bitlocker),
+              usbLocked: Boolean(ep.usb_locked),
+              score: Number(ep.score || 0),
+              grade: ep.grade || 'B',
+              lastSeen: ep.last_seen || '',
+              status,
+              issues
+            };
+            if (!existing) { state.devices.push(rec); epChanged = true; }
+            else {
+              if (JSON.stringify({ status: existing.status, issues: existing.issues, lastSeen: existing.lastSeen, owner: existing.owner }) !== JSON.stringify({ status: rec.status, issues: rec.issues, lastSeen: rec.lastSeen, owner: rec.owner })) {
+                Object.assign(existing, rec);
+                epChanged = true;
+              }
+            }
+          });
+        } catch (_) {}
+        if (epChanged && typeof renderAll === 'function') renderAll();
+        if (cArr.length || sArr.length || chatChanged || extraChanged || epChanged) {
           if (typeof saveSharedState === 'function') saveSharedState(true);
           else if (typeof persistState === 'function') persistState();
           if (!silent && typeof showToast === 'function') {
