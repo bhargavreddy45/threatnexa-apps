@@ -161,17 +161,27 @@ export default {
       }
     }
 
-    // 4. Multi-Laptop Fleet Rollup
+    // 4. Multi-Laptop Fleet Rollup (Clients only — exclude Admin laptop)
     if (url.pathname === "/api/endpoints") {
+      const isExcludedAdminHost = (h, u) => {
+        const hn = String(h || "").trim().toUpperCase();
+        const un = String(u || "").trim().toLowerCase();
+        return un === "admin" || hn === "DESKTOP-T0DMLK9";
+      };
       if (request.method === "GET") {
         const { results } = await env.DB.prepare("SELECT * FROM endpoints ORDER BY score ASC, last_seen DESC LIMIT 200").all();
-        return respond(200, { endpoints: results || [], requestId });
+        const clientOnly = (results || []).filter(r => !isExcludedAdminHost(r.hostname, r.username));
+        return respond(200, { endpoints: clientOnly, requestId });
       }
       if (request.method === "POST") {
         let body;
         try { body = await request.json(); } catch { return respond(400, { error: "Invalid JSON", requestId }); }
         const hostname = String(body.hostname || "").trim().slice(0, 120);
+        const username = String(body.username || "unknown").trim().slice(0, 80);
         if (!hostname) return respond(400, { error: "hostname required", requestId });
+        if (body.is_admin === true || isExcludedAdminHost(hostname, username)) {
+          return respond(200, { hostname, status: "skipped_admin_device", requestId });
+        }
         const now = new Date().toISOString();
         await env.DB.prepare(
           `INSERT INTO endpoints (hostname, username, os, score, grade, defender_active, firewall_profiles, bitlocker, usb_locked, last_seen)

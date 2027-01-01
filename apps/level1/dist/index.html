@@ -4751,6 +4751,7 @@
     };
 
     async function syncRealRunningAppsAndEnforceBlocks() {
+      if (LOCKED_APP === 'admin' || state.activeApp === 'admin') return;
       if (!(window.__TAURI__ && window.__TAURI__.core && typeof window.__TAURI__.core.invoke === 'function')) return;
       let running = [];
       try {
@@ -8071,11 +8072,11 @@
   <div class="tn-mnc-dialog" style="max-width:860px;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding-bottom:12px;border-bottom:1px solid var(--tn-border);">
       <div>
-        <strong style="font-size:18px;">Multi-Laptop Fleet Rollup</strong>
-        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Lowest posture laptops appear first. Connect Cloudflare D1 inside Zero-Trust Cloud for live multi-PC sync.</div>
+        <strong style="font-size:18px;">Client Fleet Rollup</strong>
+        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Shows client laptops only (lowest posture first). Admin laptop is always excluded.</div>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button type="button" class="tn-btn-primary" onclick="window.tnMncSyncThisLaptop()">Push This Laptop</button>
+        <button type="button" id="tn-btn-push-laptop" class="tn-btn-primary" onclick="window.tnMncSyncThisLaptop()">Sync This Client PC</button>
         <button type="button" class="tn-btn-ghost" onclick="window.tnMncLoadFleet()">Refresh Fleet</button>
         <button type="button" class="tn-btn-ghost" onclick="window.tnMncCloseAll()">Close</button>
       </div>
@@ -10027,8 +10028,7 @@
         await d1Fetch('/api/state', { method: 'POST', body: JSON.stringify({ clients: state.clients || [], staff: state.staff || [], caseChats: state.caseChats || {}, privateChats: state.privateChats || {}, approvals: state.approvals || [], leaves: state.leaves || [] }) });
         pushed++;
       }
-      await window.tnMncSyncThisLaptop(true);
-      if (st) st.textContent = 'Synced ' + pushed + ' records + clients directory + laptop heartbeat to D1!';
+      if (st) st.textContent = 'Synced ' + pushed + ' records + clients directory to D1 (client endpoints only).';
     } catch (e) {
       if (st) st.textContent = 'Sync failed: ' + e.message;
     }
@@ -10161,9 +10161,27 @@
   };
 
   // --- Dark Web & Breach Exposure Pivot ---
+  window.tnMncQuickBreach = function(q) { const inp = document.getElementById('tn-breach-input'); if (inp) inp.value = String(q || ''); window.tnMncRunBreachPivot(); };
   window.tnMncOpenBreach = function() {
     window.tnMncCloseAll(); setActiveRail('breach');
-    document.getElementById('tn-breach-overlay').classList.add('open');
+    const ov = document.getElementById('tn-breach-overlay');
+    if (ov) ov.classList.add('open');
+    const inp = document.getElementById('tn-breach-input');
+    const body = document.getElementById('tn-breach-body');
+    const curClient = (typeof state !== 'undefined' && Array.isArray(state.clients))
+      ? (state.clients.find(c => c.id === state.selectedClientId) || state.clients[0])
+      : null;
+    if (curClient && curClient.bossEmail && body && inp && !inp.value.trim()) {
+      const cEmail = String(curClient.bossEmail).trim();
+      const cDom = cEmail.includes('@') ? cEmail.split('@')[1] : '';
+      const qHtml = '<div class="tn-mnc-tile" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">' +
+        '<div style="font-size:12px;color:#cbd5e1;">Client quick-check for <strong>' + esc(curClient.name) + '</strong> (Admin excluded):</div>' +
+        '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+          '<button type="button" class="tn-btn-ghost" data-q="' + esc(cEmail) + '" onclick="window.tnMncQuickBreach(this.dataset.q)">Check ' + esc(cEmail) + '</button>' +
+          (cDom ? '<button type="button" class="tn-btn-ghost" data-q="' + esc(cDom) + '" onclick="window.tnMncQuickBreach(this.dataset.q)">Check ' + esc(cDom) + '</button>' : '') +
+        '</div></div>';
+      body.innerHTML = qHtml;
+    }
   };
   window.tnMncRunBreachPivot = async function() {
     const val = String(document.getElementById('tn-breach-input').value || '').trim();
@@ -10239,32 +10257,49 @@
       '</div></div>';
   };
 
-  // --- Multi-Laptop Fleet Rollup ---
+  // --- Multi-Laptop Fleet Rollup (Clients only — Admin laptop excluded) ---
+  function isAdminAppContext() {
+    const locked = String(window.THREATNEXA_LOCKED_APP || '').toLowerCase();
+    const active = (typeof state !== 'undefined' && state.activeApp) ? String(state.activeApp).toLowerCase() : '';
+    return locked === 'admin' || active === 'admin';
+  }
+  function isExcludedAdminRow(r) {
+    const hn = String((r && r.hostname) || '').trim().toUpperCase();
+    const un = String((r && r.username) || '').trim().toLowerCase();
+    return un === 'admin' || hn === 'DESKTOP-T0DMLK9';
+  }
   window.tnMncOpenFleet = function() {
     window.tnMncCloseAll(); setActiveRail('fleet');
+    const pushBtn = document.getElementById('tn-btn-push-laptop');
+    if (pushBtn) pushBtn.style.display = isAdminAppContext() ? 'none' : '';
     document.getElementById('tn-fleet-overlay').classList.add('open');
     window.tnMncLoadFleet();
   };
   window.tnMncSyncThisLaptop = async function(silent) {
-    const p = lastPosture || { hostname: 'LOCAL-WORKSTATION', username: String(window.THREATNEXA_LOCKED_APP || 'admin'), os: 'Windows', score: 80, grade: 'B', defenderActive: true, firewallProfiles: 3, bitlocker: false, usbLocked: false };
+    if (isAdminAppContext()) {
+      if (!silent && typeof showToast === 'function') showToast('Admin laptop is excluded from client fleet sync.', 'info');
+      return;
+    }
+    const p = lastPosture || { hostname: 'CLIENT-WORKSTATION', username: String(window.THREATNEXA_LOCKED_APP || 'client'), os: 'Windows', score: 80, grade: 'B', defenderActive: true, firewallProfiles: 3, bitlocker: false, usbLocked: false };
     try {
       await d1Fetch('/api/endpoints', {
         method: 'POST',
         body: JSON.stringify({
-          hostname: p.hostname || 'LOCAL-WORKSTATION',
-          username: p.username || 'operator',
+          hostname: p.hostname || 'CLIENT-WORKSTATION',
+          username: p.username || 'client',
           os: p.os || 'Windows',
           score: typeof p.score === 'number' ? p.score : 80,
           grade: p.grade || 'B',
           defender_active: Boolean(p.defenderActive),
           firewall_profiles: Number(p.firewallProfiles || 0),
           bitlocker: Boolean(p.bitlocker),
-          usb_locked: Boolean(p.usbLocked)
+          usb_locked: Boolean(p.usbLocked),
+          is_admin: false
         })
       });
       if (!silent) window.tnMncLoadFleet();
     } catch (_) {
-      if (!silent && typeof showToast === 'function') showToast('Connect D1 inside Zero-Trust Cloud to push heartbeat.', 'info');
+      if (!silent && typeof showToast === 'function') showToast('Connect D1 inside Zero-Trust Cloud to push client heartbeat.', 'info');
     }
   };
   window.tnMncLoadFleet = async function() {
@@ -10274,14 +10309,25 @@
     let live = false;
     try {
       const rem = await d1Fetch('/api/endpoints');
-      if (rem && Array.isArray(rem.endpoints)) { rows = rem.endpoints; live = true; }
+      if (rem && Array.isArray(rem.endpoints)) {
+        rows = rem.endpoints.filter(r => !isExcludedAdminRow(r));
+        live = true;
+      }
     } catch (_) {}
     if (!rows.length) {
-      const p = lastPosture || { hostname: 'This Laptop (Local)', username: String(window.THREATNEXA_LOCKED_APP || 'admin'), os: 'Windows', score: 80, grade: 'B' };
-      rows = [{ hostname: p.hostname || 'This Laptop', username: p.username || 'operator', os: p.os || 'Windows', score: p.score || 80, grade: p.grade || 'B', defender_active: p.defenderActive ? 1 : 0, last_seen: new Date().toISOString() }];
+      if (isAdminAppContext()) {
+        body.innerHTML =
+          '<div class="tn-mnc-tile" style="text-align:center;padding:24px 16px;color:#94a3b8;">' +
+            '<div style="font-weight:700;color:#e2e8f0;margin-bottom:6px;">No client laptops synced yet</div>' +
+            '<div style="font-size:12px;">Admin laptop is excluded. Open <strong>Level 1 / Level 2 / Level 3</strong> on a client laptop to report endpoint posture here.</div>' +
+          '</div>';
+        return;
+      }
+      const p = lastPosture || { hostname: 'This Client Laptop', username: String(window.THREATNEXA_LOCKED_APP || 'client'), os: 'Windows', score: 80, grade: 'B' };
+      rows = [{ hostname: p.hostname || 'This Client Laptop', username: p.username || 'client', os: p.os || 'Windows', score: p.score || 80, grade: p.grade || 'B', defender_active: p.defenderActive ? 1 : 0, last_seen: new Date().toISOString() }];
     }
     body.innerHTML =
-      '<div style="font-size:11.5px;color:#94a3b8;margin-bottom:8px;">Source: ' + (live ? '<span style="color:#34d399;font-weight:700;">Live Cloudflare D1 Fleet</span>' : 'Local Workstation Only (connect D1 in Zero-Trust Cloud for multi-PC view)') + '</div>' +
+      '<div style="font-size:11.5px;color:#94a3b8;margin-bottom:8px;">Source: ' + (live ? '<span style="color:#34d399;font-weight:700;">Live Cloudflare D1 Client Fleet</span> (Admin laptop excluded)' : 'This Client Workstation Only') + '</div>' +
       '<table style="width:100%;border-collapse:collapse;font-size:12px;"><thead><tr style="text-align:left;border-bottom:1px solid #1e293b;color:#94a3b8;"><th style="padding:6px;">Hostname</th><th style="padding:6px;">User</th><th style="padding:6px;">Score</th><th style="padding:6px;">Defender</th><th style="padding:6px;">Last Seen</th></tr></thead><tbody>' +
       rows.map(r => '<tr style="border-bottom:1px solid rgba(30,41,59,0.7);"><td style="padding:6px;font-weight:600;">' + esc(r.hostname) + '</td><td style="padding:6px;">' + esc(r.username) + '</td><td style="padding:6px;"><span class="' + (r.score>=80?'tn-mnc-badge-ok':r.score>=60?'tn-mnc-badge-warn':'tn-mnc-badge-crit') + '">' + esc(r.score + '/100 (' + (r.grade||'') + ')') + '</span></td><td style="padding:6px;">' + (r.defender_active ? 'Active' : 'Check') + '</td><td style="padding:6px;color:#94a3b8;">' + esc(String(r.last_seen || '').slice(0, 16).replace('T', ' ')) + '</td></tr>').join('') +
       '</tbody></table>';
