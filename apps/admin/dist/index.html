@@ -2824,17 +2824,23 @@
       state.selectedClientId = clientId;
       state.activeChatChannel.admin = 'group';
       if (!state.caseChats[clientId]) state.caseChats[clientId] = [];
+      const _ackNow = new Date();
       state.caseChats[clientId].push({
-        id: 'm-' + Date.now(),
+        id: 'm-' + _ackNow.getTime(),
+        ts: _ackNow.getTime(),
+        dateLabel: _ackNow.toLocaleDateString(undefined, { day: '2-digit', month: 'short' }),
         sender: 'ThreatNexa SOC Admin',
         role: 'ThreatNexa Admin',
         text: `SOC Analyst (${client.interventionJoinedBy}) has acknowledged your intervention request and joined the live channel for ${client.name}. Share details here or reply directly.`,
-        time: new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
-        caseRef: ''
+        time: _ackNow.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        priority: 'urgent',
+        caseRef: null,
+        reactions: {}
       });
       addAudit(`ThreatNexa Admin acknowledged & joined Boss intervention for ${client.name}.`, 'admin');
       addAudit(`ThreatNexa SOC analyst joined ${client.name} incident — live chat open.`, 'level1');
       saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       showToast(`Joined ${client.name} intervention! Opening live side chat.`, 'success');
       renderAll();
       openSideChatDrawer();
@@ -6459,17 +6465,23 @@
       }
       client.escalated = true;
       if (!state.caseChats[client.id]) state.caseChats[client.id] = [];
+      const _escNow = new Date();
       state.caseChats[client.id].push({
-        id: 'm-' + Date.now(),
+        id: 'm-' + _escNow.getTime(),
+        ts: _escNow.getTime(),
+        dateLabel: _escNow.toLocaleDateString(undefined, { day: '2-digit', month: 'short' }),
         sender: state.auth.level1.name || 'Level 1 Boss',
         role: 'Level 1 Boss',
         text: `URGENT: ${client.name} requested immediate ThreatNexa SOC intervention.`,
-        time: new Date().toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
-        caseRef: ''
+        time: _escNow.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        priority: 'critical',
+        caseRef: null,
+        reactions: {}
       });
       addAudit(`Level 1 Boss requested ThreatNexa SOC intervention.`, 'level1');
       addAudit(`URGENT: ${client.name} Boss requested ThreatNexa Intervention!`, 'admin');
       saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') window.tnMncPushClientsCloud();
       showToast('Intervention request sent to ThreatNexa Admin Portal!', 'warning');
       renderAll();
       openSideChatDrawer();
@@ -6884,6 +6896,57 @@
       saveSharedState();
       renderCaseChatBox(containerId, appKey);
       showToast('Message removed.', 'info');
+    };
+
+    window.shareCaseToChat = function(alertId, appKey) {
+      const a = (state.alerts || []).find(x => x.id === alertId);
+      if (!a) { showToast('Alert not found.', 'danger'); return; }
+      const client = (state.clients || []).find(c => c.id === a.clientId) || (state.clients || []).find(c => c.id === state.selectedClientId) || (state.clients || [])[0];
+      if (!client) { showToast('Select a client organization first.', 'warning'); return; }
+      const roleKey = appKey || state.activeApp || 'admin';
+      const actor = getChatActor(roleKey);
+      if (roleKey === 'admin') state.selectedClientId = client.id;
+      if (!state.activeChatChannel) state.activeChatChannel = {};
+      state.activeChatChannel[roleKey] = 'group';
+      if (!state.caseChats) state.caseChats = {};
+      if (!state.caseChats[client.id]) state.caseChats[client.id] = [];
+
+      const sev = String(a.severity || '').toLowerCase();
+      const priority = sev.includes('crit') ? 'critical' : (sev.includes('high') ? 'urgent' : 'normal');
+      const _now = new Date();
+      const msgObj = {
+        id: 'm-' + _now.getTime() + '-' + Math.random().toString(36).slice(2, 6),
+        ts: _now.getTime(),
+        dateLabel: _now.toLocaleDateString(undefined, { day: '2-digit', month: 'short' }),
+        sender: actor.sender,
+        role: actor.role,
+        time: _now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }),
+        text: `Shared alert case for team review: ${a.attackType} on ${a.deviceName || 'client endpoint'} (${a.severity || 'Medium'}).`,
+        priority,
+        caseRef: {
+          title: `${a.attackType} (${a.severity || 'Medium'})`,
+          detail: a.whatsHappening || `Device: ${a.deviceName || 'Unknown'} • Status: ${a.status || 'Open'}`
+        },
+        replyTo: null,
+        reactions: {}
+      };
+      state.caseChats[client.id].push(msgObj);
+      _chatSearchQuery = '';
+      _chatFilter = 'all';
+      saveSharedState();
+      if (typeof window.tnMncPushClientsCloud === 'function') {
+        _chatSyncState = 'syncing';
+        window.tnMncPushClientsCloud().then((ok) => {
+          _chatSyncState = ok === false ? 'error' : 'ok';
+          if (sideChatOpen) renderCaseChatBox('side-chat-body', roleKey);
+          if (ok === false && window._tnLastCloudPushError) {
+            showToast('Case added locally, cloud sync failed: ' + window._tnLastCloudPushError, 'warning');
+          }
+        });
+      }
+      renderAll();
+      openSideChatDrawer();
+      showToast('Case sent to # Team Room!', 'success');
     };
 
     window.renderCaseChatBox = function(containerId, appKey) {
